@@ -71,7 +71,7 @@ th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 .big{font:800 64px/1 var(--f-display);font-variant-numeric:tabular-nums}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row .btn{flex:1 1 150px}
-#shareText{width:100%;min-height:124px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:14px/1.4 var(--f-mono)}
+#shareText{width:100%;min-height:150px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:14px/1.4 var(--f-mono)}
 </style>
 </head>
 <body>
@@ -246,7 +246,7 @@ function summary(){
   S.rounds.forEach((r,i)=>{const tr=document.createElement('tr');const c=[(i+1)+'. Near '+r.label,r.km==null?'No guess':fmt(r.km)+' km',fmt(r.pts)];c.forEach((t,j)=>{const td=document.createElement('td');td.textContent=t;if(j)td.className='num';tr.append(td);});tb.append(tr);});
   const mark=r=>r.km==null?'⏱️':r.pts>=4500?'🎯':r.pts>=3000?'🟢':r.pts>=1500?'🟡':r.pts>=500?'🟠':'🔴';
   const link=/^https?:$/.test(location.protocol)?location.href.split('#')[0].split('?')[0]+'#'+encodeURIComponent(S.code):'';
-  $('#shareText').value='🌍 Dead Reckoning Street View\n🏆 '+fmt(total)+' / '+fmt(ROUNDS*5000)+' · code '+S.code+'\n'+S.rounds.map(r=>mark(r)+' '+fmt(r.pts)).join('  ')+(link?'\n📍 Same five places: '+link:'');
+  $('#shareText').value='🌍 Dead Reckoning · '+S.code+'\n'+S.rounds.map(mark).join('')+'\n🏆 *'+fmt(total)+'* / '+fmt(ROUNDS*5000)+(link?'\n\nYour turn 👇\n'+link:'');
   ls.set('drsv-last',JSON.stringify({code:S.code,total}));
   show('summary');window.scrollTo(0,0);
 }
