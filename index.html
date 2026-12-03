@@ -44,6 +44,8 @@ a{color:var(--ink)}
 #pano{width:100%;height:100%}
 .hud{position:absolute;z-index:2;left:10px;top:10px;display:flex;gap:14px;align-items:baseline;padding:8px 12px;border-radius:8px;background:rgba(13,24,38,.86)}
 .hud b{font:800 24px/1 var(--f-display);font-variant-numeric:tabular-nums}
+.hud .time{min-width:44px;text-align:right;padding-left:12px;border-left:1px solid var(--line)}
+.hud .time.low{color:var(--pin)}
 .float{position:absolute;z-index:2;right:10px}
 #restart{top:10px;min-height:40px;font-size:15px;padding:8px 12px}
 #openMap{bottom:26px}
@@ -76,7 +78,7 @@ th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 
 <main id="setup" class="page">
   <h1>Dead Reckoning <span>Street View</span></h1>
-  <p>You are dropped somewhere in Google Street View. Look around, move along the road, then pin where you think you are on the map. Five rounds, up to 5,000 points each. Enter the same match code as your brother and you both get the same five places.</p>
+  <p>You are dropped somewhere in Google Street View. Look around, move along the road, then pin where you think you are on the map. Five rounds, three minutes each, up to 5,000 points a round. If the clock runs out, your pin is locked in where it stands, or the round scores zero if you have not placed one. Enter the same match code as your brother and you both get the same five places.</p>
   <p class="err" id="err" hidden></p>
   <div class="field">
     <label for="key">Google Maps API key</label>
@@ -99,7 +101,7 @@ th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 
 <section id="game" hidden>
   <div id="panoWrap"><div id="pano"></div></div>
-  <div class="hud"><span class="eyebrow" id="hudRound">Round 1 of 5</span><b id="hudScore">0</b></div>
+  <div class="hud"><span class="eyebrow" id="hudRound">Round 1 of 5</span><b id="hudScore">0</b><b class="time" id="hudTime" aria-label="Time left">3:00</b></div>
   <button class="btn float" id="restart" type="button">Back to start point</button>
   <button class="btn primary float" id="openMap" type="button">Open map to guess</button>
   <div class="panel" id="panel">
@@ -150,7 +152,7 @@ const normCode=s=>String(s||'').trim().toUpperCase().replace(/\s+/g,'-').slice(0
 
 let G=null,S=null,map=null,Pin=null,overlays=[],loadedKey=null;
 function show(id){for(const s of['setup','game','summary'])$('#'+s).hidden=s!==id;}
-function fail(msg){const e=$('#err');e.textContent=msg;e.hidden=false;show('setup');$('#startBtn').disabled=false;window.scrollTo(0,0);}
+function fail(msg){stopTimer();const e=$('#err');e.textContent=msg;e.hidden=false;show('setup');$('#startBtn').disabled=false;window.scrollTo(0,0);}
 
 /* ---------- Google Street View ---------- */
 function loadGoogle(key){
@@ -192,10 +194,17 @@ function addPin(ll,color){const p=new Pin(ll,color);p.setMap(map);overlays.push(
 function drawGuess(){clearOverlays();if(S.guess)addPin(S.guess,'#E2472B');}
 function setPanel(state){const p=$('#panel');p.className='panel'+(state?' '+state:'');$('#openMap').hidden=!!state;$('#restart').hidden=state==='reveal';if(state)initMap();}
 
+/* ---------- Round timer ---------- */
+const ROUND_MS=180000;let ticker=0;
+function stopTimer(){clearInterval(ticker);ticker=0;}
+function showTime(ms){const t=Math.max(0,Math.ceil(ms/1000)),el=$('#hudTime');el.textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');el.classList.toggle('low',t<=30);}
+function startTimer(){stopTimer();S.deadline=Date.now()+ROUND_MS;showTime(ROUND_MS);
+  ticker=setInterval(()=>{const left=S.deadline-Date.now();showTime(left);if(left<=0){stopTimer();if(S.guess)lockGuess(true);else timeUp();}},250);}
+
 /* ---------- Rounds ---------- */
 function hud(){$('#hudRound').textContent='Round '+Math.min(ROUNDS,S.rounds.length+(S.revealed?0:1))+' of '+ROUNDS;$('#hudScore').textContent=fmt(S.rounds.reduce((a,r)=>a+r.pts,0));}
 async function nextRound(){
-  S.revealed=false;S.guess=null;$('#result').hidden=true;$('#closeMap').hidden=false;
+  stopTimer();showTime(ROUND_MS);S.revealed=false;S.guess=null;$('#result').hidden=true;$('#closeMap').hidden=false;
   const b=$('#guessBtn');b.disabled=true;b.textContent='Tap the map to pin';
   setPanel('');$('#loading').hidden=false;hud();
   let found=null;
@@ -207,24 +216,34 @@ async function nextRound(){
     if(G.authFailed)return;
   }
   if(!found){fail('No Street View could be loaded. Check that the key is valid, billing is on, and the Maps JavaScript API is enabled for it.');return;}
-  S.cur=found;showPano(found);clearOverlays();if(map){map.setCenter({lat:25,lng:0});map.setZoom(1);}$('#loading').hidden=true;
+  S.cur=found;showPano(found);clearOverlays();if(map){map.setCenter({lat:25,lng:0});map.setZoom(1);}$('#loading').hidden=true;startTimer();
 }
-function lockGuess(){
+function lockGuess(timedOut){
   if(!S.guess||S.revealed)return;
+  stopTimer();
   const km=haversine(S.guess,S.cur.ll),pts=score(km);
   S.rounds.push({label:S.cur.label,km:Math.round(km),pts});S.revealed=true;
   const g={lat:S.guess[0],lng:S.guess[1]},a={lat:S.cur.ll[0],lng:S.cur.ll[1]};overlays.push(new G.maps.Polyline({path:[g,a],geodesic:true,strokeColor:'#13243A',strokeOpacity:.9,strokeWeight:2.5,map}));addPin(S.cur.ll,'#17794E');
-  $('#rsTitle').textContent='Round '+S.rounds.length+' of '+ROUNDS+' · you were';$('#rsPlace').textContent='Near '+S.cur.label;
+  $('#rsTitle').textContent='Round '+S.rounds.length+' of '+ROUNDS+(timedOut===true?' · time ran out, pin locked in':' · you were');$('#rsPlace').textContent='Near '+S.cur.label;
   $('#rsKm').textContent=fmt(km)+' km';$('#rsPts').textContent='+'+fmt(pts);$('#result').hidden=false;$('#closeMap').hidden=true;
   const b=$('#guessBtn');b.disabled=false;b.textContent=S.rounds.length>=ROUNDS?'See final score':'Next round';
   setPanel('reveal');hud();
   setTimeout(()=>{const b=new G.core.LatLngBounds();b.extend(g);b.extend(a);G.core.event.addListenerOnce(map,'idle',()=>{if(map.getZoom()>12)map.setZoom(12);});map.fitBounds(b,70);},200);
 }
+function timeUp(){
+  const ll=S.cur.ll;S.rounds.push({label:S.cur.label,km:null,pts:0});S.revealed=true;S.guess=null;
+  setPanel('reveal');clearOverlays();addPin(ll,'#17794E');
+  $('#rsTitle').textContent='Round '+S.rounds.length+' of '+ROUNDS+' · time ran out';$('#rsPlace').textContent='Near '+S.cur.label;
+  $('#rsKm').textContent='No guess';$('#rsPts').textContent='+0';$('#result').hidden=false;$('#closeMap').hidden=true;
+  const b=$('#guessBtn');b.disabled=false;b.textContent=S.rounds.length>=ROUNDS?'See final score':'Next round';hud();
+  setTimeout(()=>{map.setCenter({lat:ll[0],lng:ll[1]});map.setZoom(5);},200);
+}
 function summary(){
+  stopTimer();
   const total=S.rounds.reduce((a,r)=>a+r.pts,0);
   $('#smCode').textContent='MATCH CODE '+S.code;$('#smTotal').textContent=fmt(total)+' / '+fmt(ROUNDS*5000);
   const tb=$('#smRows');tb.replaceChildren();
-  S.rounds.forEach((r,i)=>{const tr=document.createElement('tr');const c=[(i+1)+'. Near '+r.label,fmt(r.km)+' km',fmt(r.pts)];c.forEach((t,j)=>{const td=document.createElement('td');td.textContent=t;if(j)td.className='num';tr.append(td);});tb.append(tr);});
+  S.rounds.forEach((r,i)=>{const tr=document.createElement('tr');const c=[(i+1)+'. Near '+r.label,r.km==null?'No guess':fmt(r.km)+' km',fmt(r.pts)];c.forEach((t,j)=>{const td=document.createElement('td');td.textContent=t;if(j)td.className='num';tr.append(td);});tb.append(tr);});
   $('#shareText').value='Dead Reckoning Street View, code '+S.code+': '+fmt(total)+' / '+fmt(ROUNDS*5000)+' ('+S.rounds.map(r=>fmt(r.pts)).join(' | ')+')';
   ls.set('drsv-last',JSON.stringify({code:S.code,total}));
   show('summary');window.scrollTo(0,0);
@@ -251,7 +270,7 @@ $('#randCode').addEventListener('click',()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ';
 $('#openMap').addEventListener('click',()=>setPanel('open'));
 $('#closeMap').addEventListener('click',()=>setPanel(''));
 $('#restart').addEventListener('click',()=>{if(S&&S.cur&&G&&G.pano)showPano(S.cur);});
-$('#guessBtn').addEventListener('click',()=>{if(!S)return;if(!S.revealed)lockGuess();else if(S.rounds.length>=ROUNDS)summary();else nextRound();});
+$('#guessBtn').addEventListener('click',()=>{if(!S)return;if(!S.revealed)lockGuess(false);else if(S.rounds.length>=ROUNDS)summary();else nextRound();});
 $('#againBtn').addEventListener('click',()=>{$('#code').value='';$('#randCode').click();show('setup');});
 $('#copyBtn').addEventListener('click',async()=>{const t=$('#shareText'),b=$('#copyBtn');try{await navigator.clipboard.writeText(t.value);b.textContent='Copied';}catch(e){t.focus();t.select();b.textContent='Select and copy the text';}});
 })();
