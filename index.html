@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Dead Reckoning Street View</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* One visual world: night chart. Street View fills the screen; controls float over it. */
@@ -52,7 +51,7 @@ a{color:var(--ink)}
 .panel{position:absolute;z-index:3;left:0;right:0;bottom:0;height:64%;display:none;flex-direction:column;background:var(--card);border-top:1px solid var(--line)}
 .panel.open,.panel.reveal{display:flex}
 .panel.reveal{height:100%}
-#gmap{flex:1;min-height:0;background:#aad3df;position:relative;z-index:0;isolation:isolate}
+#gmap{flex:1;min-height:0;background:#9cc0f9;position:relative;z-index:0;isolation:isolate}
 .panelbar{display:flex;gap:8px;padding:8px 10px 12px}
 .panelbar .primary{flex:1}
 #result{padding:14px 14px 10px;display:flex;flex-direction:column;gap:8px}
@@ -96,7 +95,6 @@ th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
     <small id="codeNote">Today's date is the default, so you both get the same daily match without typing anything.</small>
   </div>
   <button class="btn primary" id="startBtn" type="button">Start match</button>
-  <p class="note" id="fileNote" hidden>This page was opened as a local file. OpenStreetMap's own map tiles refuse pages without a web address, so the guess map uses CARTO's tiles, which are drawn from OpenStreetMap data. Put the page on any web host to get the standard OpenStreetMap look.</p>
 </main>
 
 <section id="game" hidden>
@@ -123,7 +121,6 @@ th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
   <div class="row"><button class="btn" id="copyBtn" type="button">Copy result</button><button class="btn primary" id="againBtn" type="button">Play another match</button></div>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 (()=>{'use strict';
 const $=s=>document.querySelector(s);
@@ -151,7 +148,7 @@ function shuffled(seed){const r=rng(seed),idx=SPOTS.map((_,i)=>i);for(let i=idx.
 const todayCode=()=>{const d=new Date();return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');};
 const normCode=s=>String(s||'').trim().toUpperCase().replace(/\s+/g,'-').slice(0,24);
 
-let G=null,S=null,map=null,layers=null,loadedKey=null;
+let G=null,S=null,map=null,Pin=null,overlays=[],loadedKey=null;
 function show(id){for(const s of['setup','game','summary'])$('#'+s).hidden=s!==id;}
 function fail(msg){const e=$('#err');e.textContent=msg;e.hidden=false;show('setup');$('#startBtn').disabled=false;window.scrollTo(0,0);}
 
@@ -161,8 +158,8 @@ function loadGoogle(key){
   return new Promise((res,rej)=>{
     const timer=setTimeout(()=>rej(new Error('timeout')),15000);
     window.gm_authFailure=()=>{if(G)G.authFailed=true;fail('Google rejected this API key. Check the key, that billing is on, and that the Maps JavaScript API is enabled.');};
-    window.__gmReady=async()=>{try{const sv=await google.maps.importLibrary('streetView');clearTimeout(timer);G={sv,service:new sv.StreetViewService(),pano:null,authFailed:false};loadedKey=key;res();}catch(e){clearTimeout(timer);rej(e);}};
-    const s=document.createElement('script');s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&callback=__gmReady';s.async=true;s.onerror=()=>{clearTimeout(timer);rej(new Error('load'));};document.head.append(s);
+    window.__gmReady=async()=>{try{const [sv,maps,core]=await Promise.all([google.maps.importLibrary('streetView'),google.maps.importLibrary('maps'),google.maps.importLibrary('core')]);clearTimeout(timer);G={sv,maps,core,service:new sv.StreetViewService(),pano:null,authFailed:false};loadedKey=key;res();}catch(e){clearTimeout(timer);rej(e);}};
+    const s=document.createElement('script');s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&language=en&loading=async&callback=__gmReady';s.async=true;s.onerror=()=>{clearTimeout(timer);rej(new Error('load'));};document.head.append(s);
   });
 }
 async function lookup(location,radius,pref){
@@ -177,19 +174,23 @@ function showPano(c){
   else{G.pano.setPano(c.pano);G.pano.setPov(pov);G.pano.setZoom(0);}
 }
 
-/* ---------- Guess map (Leaflet + OpenStreetMap) ---------- */
+/* ---------- Guess map (Google map, English labels, pared back) ---------- */
+const QUIET=[{featureType:'poi',stylers:[{visibility:'off'}]},{featureType:'transit',stylers:[{visibility:'off'}]},{featureType:'road',elementType:'labels.icon',stylers:[{visibility:'off'}]},{featureType:'administrative.neighborhood',stylers:[{visibility:'off'}]},{featureType:'administrative.land_parcel',stylers:[{visibility:'off'}]}];
 function initMap(){
   if(map)return;
-  map=L.map('gmap',{worldCopyJump:true,minZoom:1}).setView([25,0],1);
-  const hosted=/^https?:$/.test(location.protocol);
-  if(hosted)L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
-  else L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
-  layers=L.layerGroup().addTo(map);
-  map.on('click',e=>{if(!S||S.revealed)return;const ll=e.latlng.wrap?e.latlng.wrap():e.latlng;S.guess=[ll.lat,ll.lng];drawGuess();const b=$('#guessBtn');b.disabled=false;b.textContent='Lock in this guess';});
+  Pin=class extends G.maps.OverlayView{
+    constructor(ll,color){super();this.ll=ll;this.el=document.createElement('div');this.el.style.cssText='position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.55);pointer-events:none;background:'+color;}
+    onAdd(){this.getPanes().floatPane.appendChild(this.el);}
+    draw(){const pr=this.getProjection();if(!pr)return;const p=pr.fromLatLngToDivPixel(new G.core.LatLng(this.ll[0],this.ll[1]));if(p){this.el.style.left=p.x+'px';this.el.style.top=p.y+'px';}}
+    onRemove(){this.el.remove();}
+  };
+  map=new G.maps.Map($('#gmap'),{center:{lat:25,lng:0},zoom:1,minZoom:1,disableDefaultUI:true,zoomControl:true,gestureHandling:'greedy',clickableIcons:false,draggableCursor:'crosshair',styles:QUIET});
+  map.addListener('click',e=>{if(!S||S.revealed||!e.latLng)return;S.guess=[e.latLng.lat(),e.latLng.lng()];drawGuess();const b=$('#guessBtn');b.disabled=false;b.textContent='Lock in this guess';});
 }
-const dot=(ll,fill)=>L.circleMarker(ll,{radius:9,color:'#fff',weight:2.5,fillColor:fill,fillOpacity:1});
-function drawGuess(){layers.clearLayers();if(S.guess)layers.addLayer(dot(S.guess,'#E2472B'));}
-function setPanel(state){const p=$('#panel');p.className='panel'+(state?' '+state:'');$('#openMap').hidden=!!state;$('#restart').hidden=state==='reveal';setTimeout(()=>map&&map.invalidateSize(),60);}
+function clearOverlays(){for(const o of overlays)o.setMap(null);overlays=[];}
+function addPin(ll,color){const p=new Pin(ll,color);p.setMap(map);overlays.push(p);}
+function drawGuess(){clearOverlays();if(S.guess)addPin(S.guess,'#E2472B');}
+function setPanel(state){const p=$('#panel');p.className='panel'+(state?' '+state:'');$('#openMap').hidden=!!state;$('#restart').hidden=state==='reveal';if(state)initMap();}
 
 /* ---------- Rounds ---------- */
 function hud(){$('#hudRound').textContent='Round '+Math.min(ROUNDS,S.rounds.length+(S.revealed?0:1))+' of '+ROUNDS;$('#hudScore').textContent=fmt(S.rounds.reduce((a,r)=>a+r.pts,0));}
@@ -206,18 +207,18 @@ async function nextRound(){
     if(G.authFailed)return;
   }
   if(!found){fail('No Street View could be loaded. Check that the key is valid, billing is on, and the Maps JavaScript API is enabled for it.');return;}
-  S.cur=found;showPano(found);layers.clearLayers();map.setView([25,0],1);$('#loading').hidden=true;
+  S.cur=found;showPano(found);clearOverlays();if(map){map.setCenter({lat:25,lng:0});map.setZoom(1);}$('#loading').hidden=true;
 }
 function lockGuess(){
   if(!S.guess||S.revealed)return;
   const km=haversine(S.guess,S.cur.ll),pts=score(km);
   S.rounds.push({label:S.cur.label,km:Math.round(km),pts});S.revealed=true;
-  layers.addLayer(L.polyline([S.guess,S.cur.ll],{color:'#13243A',weight:2,dashArray:'6 6'}));layers.addLayer(dot(S.cur.ll,'#17794E'));
+  const g={lat:S.guess[0],lng:S.guess[1]},a={lat:S.cur.ll[0],lng:S.cur.ll[1]};overlays.push(new G.maps.Polyline({path:[g,a],geodesic:true,strokeColor:'#13243A',strokeOpacity:.9,strokeWeight:2.5,map}));addPin(S.cur.ll,'#17794E');
   $('#rsTitle').textContent='Round '+S.rounds.length+' of '+ROUNDS+' · you were';$('#rsPlace').textContent='Near '+S.cur.label;
   $('#rsKm').textContent=fmt(km)+' km';$('#rsPts').textContent='+'+fmt(pts);$('#result').hidden=false;$('#closeMap').hidden=true;
   const b=$('#guessBtn');b.disabled=false;b.textContent=S.rounds.length>=ROUNDS?'See final score':'Next round';
   setPanel('reveal');hud();
-  setTimeout(()=>{map.invalidateSize();map.fitBounds(L.latLngBounds([S.guess,S.cur.ll]).pad(0.35),{maxZoom:12});},120);
+  setTimeout(()=>{const b=new G.core.LatLngBounds();b.extend(g);b.extend(a);G.core.event.addListenerOnce(map,'idle',()=>{if(map.getZoom()>12)map.setZoom(12);});map.fitBounds(b,70);},200);
 }
 function summary(){
   const total=S.rounds.reduce((a,r)=>a+r.pts,0);
@@ -232,20 +233,18 @@ async function start(){
   const key=$('#key').value.trim(),code=normCode($('#code').value)||todayCode();
   $('#err').hidden=true;
   if(!key){fail('Paste your Google Maps API key first.');return;}
-  if(!window.L){fail('The map library did not load. Check your connection and reload the page.');return;}
   ls.set('drsv-key',key);
   if(loadedKey&&loadedKey!==key){location.reload();return;}
   $('#startBtn').disabled=true;
   try{await loadGoogle(key);}catch(e){fail('Google Maps did not load. Check your connection and the API key, then try again.');return;}
   $('#startBtn').disabled=false;
   S={code,order:shuffled(hash(code)),ptr:0,rounds:[],cur:null,guess:null,revealed:false};
-  show('game');initMap();nextRound();
+  show('game');nextRound();
 }
 
 /* ---------- Wiring ---------- */
 $('#key').value=ls.get('drsv-key')||'';
 $('#code').value=todayCode();
-$('#fileNote').hidden=/^https?:$/.test(location.protocol);
 try{const last=JSON.parse(ls.get('drsv-last')||'null');if(last&&last.code)$('#codeNote').textContent='Today\'s date is the default, so you both get the same daily match. Your last result: '+fmt(last.total)+' on code '+last.code+'.';}catch(e){}
 $('#startBtn').addEventListener('click',start);
 $('#randCode').addEventListener('click',()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<5;i++)c+=a[Math.floor(Math.random()*a.length)];$('#code').value=c;});
