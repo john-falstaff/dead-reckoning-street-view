@@ -26,7 +26,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveMatch"] }],
   "vars": {
     // Public by design: the OAuth client id is sent to every browser that signs in.
-    "GOOGLE_CLIENT_ID": ""
+    "GOOGLE_CLIENT_ID": "232270001314-h4qnicg4lhgcks6rmqfq4g46u62gd97a.apps.googleusercontent.com"
   }
   // Secrets (wrangler secret put): GOOGLE_CLIENT_SECRET, MAPS_BROWSER_KEY, MAPS_SERVER_KEY, ADMIN_EMAIL.
 }
