@@ -49,6 +49,7 @@ export function enterGame(h: GameHandlers): void {
   gamePath = location.pathname;
   mode = 'idle';
   show('game');
+  M.fitPano();
   setPanel('');
   $('#openMap').hidden = true;
   M.guessMap($('#gmap'));

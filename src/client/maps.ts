@@ -75,16 +75,56 @@ async function findNear(L: Libs, hint: LatLng): Promise<string | null> {
   return null;
 }
 
+/**
+ * Street View measures its box when it is created and does not always notice later changes,
+ * notably on iPhones after the app has been in the background or the screen has turned.
+ * Tell it to measure again whenever the box might have changed.
+ */
+export function fitPano(): void {
+  if (!pano || !libs) return;
+  const p = pano;
+  const L = libs;
+  requestAnimationFrame(() => L.core.event.trigger(p, 'resize'));
+}
+
+let watching = false;
+function watchSize(el: HTMLElement): void {
+  if (watching) return;
+  watching = true;
+  if ('ResizeObserver' in window) new ResizeObserver(() => fitPano()).observe(el);
+  window.addEventListener('resize', fitPano);
+  window.addEventListener('orientationchange', () => setTimeout(fitPano, 300));
+  window.addEventListener('pageshow', fitPano);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      fitPano();
+      setTimeout(fitPano, 500);
+    }
+  });
+}
+
+/** Waits until the element has a size, for at most about a second. */
+async function sized(el: HTMLElement): Promise<void> {
+  for (let i = 0; i < 60 && (el.clientWidth === 0 || el.clientHeight === 0); i++) {
+    await new Promise(r => requestAnimationFrame(r));
+  }
+}
+
 /** Shows a round's panorama. Returns false if there is no Street View there. Showing the same round twice keeps where the player has walked to. */
 export async function showRound(el: HTMLElement, view: RoundView, key: string): Promise<boolean> {
   const id = `${key}:${view.round}`;
-  if (id === shownKey && pano) return true;
+  if (id === shownKey && pano) {
+    fitPano();
+    return true;
+  }
   const L = libs!;
   const panoId = view.pano ?? (view.hint ? await findNear(L, view.hint) : null);
   if (!panoId) return false;
   current = { pano: panoId, heading: view.heading };
   shownKey = id;
   const pov = { heading: view.heading, pitch: 0 };
+  watchSize(el);
+  await sized(el);
   if (!pano) {
     pano = new L.sv.StreetViewPanorama(el, {
       pano: panoId,
@@ -107,6 +147,8 @@ export async function showRound(el: HTMLElement, view: RoundView, key: string): 
     pano.setPov(pov);
     pano.setZoom(0);
   }
+  fitPano();
+  setTimeout(fitPano, 400);
   return true;
 }
 
@@ -115,6 +157,7 @@ export function backToStart(): void {
   pano.setPano(current.pano);
   pano.setPov({ heading: current.heading, pitch: 0 });
   pano.setZoom(0);
+  fitPano();
 }
 
 export function forgetRound(): void {
