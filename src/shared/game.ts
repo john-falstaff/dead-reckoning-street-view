@@ -1,0 +1,212 @@
+// Rules and types shared by the Worker and the browser.
+
+export const ROUNDS = 5;
+export const ROUND_SECONDS = 180;
+/** Live matches: once one player locks a guess, everyone else has at most this long. */
+export const LIVE_COUNTDOWN_SECONDS = 30;
+/** Grace for network latency when a guess arrives just after the deadline. */
+export const GRACE_MS = 3000;
+
+export type LatLng = [number, number];
+
+export interface MapDef {
+  id: string;
+  name: string;
+  /** Continents (Natural Earth names) included; empty means all. */
+  continents: string[];
+  /** ISO 3166-1 alpha-2 codes included; empty means all in the continents. */
+  countries: string[];
+  /** Distance scale for scoring: points fall to about 37% of the maximum at this distance. */
+  scaleKm: number;
+}
+
+export const MAPS: MapDef[] = [
+  { id: 'world', name: 'World', continents: [], countries: [], scaleKm: 1500 },
+  { id: 'europe', name: 'Europe', continents: ['Europe'], countries: [], scaleKm: 500 },
+  { id: 'americas', name: 'Americas', continents: ['North America', 'South America'], countries: [], scaleKm: 1200 },
+  { id: 'asia', name: 'Asia', continents: ['Asia'], countries: [], scaleKm: 1000 },
+  { id: 'africa', name: 'Africa', continents: ['Africa'], countries: [], scaleKm: 900 },
+  { id: 'oceania', name: 'Oceania', continents: ['Oceania'], countries: [], scaleKm: 700 },
+  { id: 'british-isles', name: 'British Isles', continents: [], countries: ['GB', 'IE', 'IM', 'JE', 'GG'], scaleKm: 120 },
+];
+
+export const mapById = (id: string): MapDef | undefined => MAPS.find(m => m.id === id);
+
+const rad = (d: number) => (d * Math.PI) / 180;
+
+export function haversineKm(a: LatLng, b: LatLng): number {
+  const dLa = rad(b[0] - a[0]);
+  const dLo = rad(b[1] - a[1]);
+  const x = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLo / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+/** Up to 5,000 points. Full marks inside scale/60 (25 km on the world map), then exponential decay. */
+export function scoreFor(km: number, scaleKm: number): number {
+  const full = scaleKm / 60;
+  if (km <= full) return 5000;
+  return Math.round(5000 * Math.exp(-(km - full) / scaleKm));
+}
+
+export const todayUtc = (now = Date.now()): string => new Date(now).toISOString().slice(0, 10);
+
+/* ---------- API shapes ---------- */
+
+export interface Me {
+  id: string;
+  name: string;
+  picture: string | null;
+  isAdmin: boolean;
+}
+
+export interface MapInfo {
+  id: string;
+  name: string;
+  locations: number;
+}
+
+export interface ActivePlay {
+  playId: string;
+  code: string;
+  kind: MatchKind;
+  map: string;
+  roundsDone: number;
+  deadline: number | null;
+}
+
+export interface MeResponse {
+  me: Me;
+  mapsKey: string;
+  maps: MapInfo[];
+  active: ActivePlay[];
+  serverNow: number;
+}
+
+export type MatchKind = 'daily' | 'challenge' | 'live';
+
+/** What the client needs to show a round. `pano` is null for seed locations without a stored panorama: the client then looks for the nearest one to `hint`. */
+export interface RoundView {
+  round: number;
+  pano: string | null;
+  hint: LatLng | null;
+  heading: number;
+  startedAt: number;
+  deadline: number;
+  pin: LatLng | null;
+}
+
+export interface RoundResult {
+  round: number;
+  place: string;
+  answer: LatLng;
+  pin: LatLng | null;
+  km: number | null;
+  points: number;
+  timedOut: boolean;
+}
+
+export interface PlayState {
+  id: string;
+  code: string;
+  kind: MatchKind;
+  map: string;
+  mapName: string;
+  rounds: number;
+  roundSeconds: number;
+  total: number;
+  results: RoundResult[];
+  current: RoundView | null;
+  finished: boolean;
+  serverNow: number;
+}
+
+export interface MatchSummary {
+  code: string;
+  kind: MatchKind;
+  map: string;
+  mapName: string;
+  rounds: number;
+  createdBy: string | null;
+  createdAt: number;
+  myPlayId: string | null;
+  myFinished: boolean;
+  /** Everyone's results; only filled in once you have finished, so nobody sees answers early. */
+  standings: Standing[] | null;
+  playerCount: number;
+}
+
+export interface Standing {
+  playerId: string;
+  name: string;
+  picture: string | null;
+  total: number;
+  finished: boolean;
+  rounds: { round: number; km: number | null; points: number; pin: LatLng | null }[];
+}
+
+export interface HistoryItem {
+  code: string;
+  kind: MatchKind;
+  map: string;
+  mapName: string;
+  playedAt: number;
+  total: number;
+  finished: boolean;
+  /** Other players' totals on the same match, best first. */
+  others: { name: string; total: number; finished: boolean }[];
+}
+
+/* ---------- Live match protocol ---------- */
+
+export type LivePhase = 'lobby' | 'round' | 'reveal' | 'done';
+
+export interface LivePlayer {
+  id: string;
+  name: string;
+  picture: string | null;
+  connected: boolean;
+  ready: boolean;
+  total: number;
+  /** In a round: whether this player has locked a guess. */
+  locked: boolean;
+}
+
+export interface LiveRevealEntry {
+  playerId: string;
+  pin: LatLng | null;
+  km: number | null;
+  points: number;
+  timedOut: boolean;
+}
+
+export interface LiveState {
+  code: string;
+  map: string;
+  mapName: string;
+  rounds: number;
+  phase: LivePhase;
+  hostId: string;
+  players: LivePlayer[];
+  round: number; // 1-based; 0 in the lobby
+  current: RoundView | null; // the viewer's own round view
+  /** Set once the first guess is in. */
+  countdownFrom: number | null;
+  reveal: { place: string; answer: LatLng; entries: LiveRevealEntry[] } | null;
+  history: { round: number; place: string; answer: LatLng; entries: LiveRevealEntry[] }[];
+  /** When the next round starts on its own during a reveal. */
+  autoNextAt: number | null;
+  serverNow: number;
+}
+
+export type LiveClientMessage =
+  | { t: 'ready'; ready: boolean }
+  | { t: 'start' }
+  | { t: 'pin'; round: number; lat: number; lng: number }
+  | { t: 'guess'; round: number; lat: number; lng: number }
+  | { t: 'next' }
+  | { t: 'ping' };
+
+export type LiveServerMessage =
+  | { t: 'state'; state: LiveState }
+  | { t: 'error'; message: string }
+  | { t: 'pong'; serverNow: number };

@@ -1,0 +1,520 @@
+import type { Env } from './env';
+import type { Player } from './auth';
+import { HttpError, randomToken, shortCode } from './http';
+import {
+  GRACE_MS,
+  MAPS,
+  ROUNDS,
+  ROUND_SECONDS,
+  haversineKm,
+  mapById,
+  scoreFor,
+  todayUtc,
+  type ActivePlay,
+  type HistoryItem,
+  type LatLng,
+  type MapDef,
+  type MapInfo,
+  type MatchKind,
+  type MatchSummary,
+  type PlayState,
+  type RoundResult,
+  type RoundView,
+  type Standing,
+} from '../shared/game';
+
+/* ---------- The location pool ---------- */
+
+interface CountryGroup {
+  country: string;
+  continent: string;
+  source: string;
+  n: number;
+}
+
+let groupCache: { at: number; groups: CountryGroup[] } | null = null;
+
+async function countryGroups(env: Env): Promise<CountryGroup[]> {
+  if (groupCache && Date.now() - groupCache.at < 10 * 60_000) return groupCache.groups;
+  const { results } = await env.DB.prepare(
+    'SELECT country, continent, source, count(*) AS n FROM locations WHERE active = 1 GROUP BY country, continent, source',
+  ).all<CountryGroup>();
+  groupCache = { at: Date.now(), groups: results };
+  return results;
+}
+
+export const forgetPoolCache = (): void => {
+  groupCache = null;
+};
+
+const inMap = (map: MapDef, g: CountryGroup): boolean =>
+  map.countries.length ? map.countries.includes(g.country) : map.continents.length ? map.continents.includes(g.continent) : true;
+
+/** Generated locations replace the starter towns as soon as a map has any. */
+function groupsFor(map: MapDef, groups: CountryGroup[]): CountryGroup[] {
+  const mine = groups.filter(g => inMap(map, g));
+  const generated = mine.filter(g => g.source !== 'seed');
+  return generated.length ? generated : mine;
+}
+
+export async function mapInfo(env: Env): Promise<MapInfo[]> {
+  const groups = await countryGroups(env);
+  return MAPS.map(m => ({ id: m.id, name: m.name, locations: groupsFor(m, groups).reduce((a, g) => a + g.n, 0) }));
+}
+
+interface LocationRow {
+  id: number;
+  pano: string | null;
+  lat: number;
+  lng: number;
+  heading: number;
+  place: string;
+}
+
+/** Picks distinct places, spread across countries in proportion to how many places each country has in the pool. */
+export async function pickLocations(env: Env, map: MapDef, count: number): Promise<LocationRow[]> {
+  const pool = groupsFor(map, await countryGroups(env));
+  if (!pool.length) throw new HttpError(503, `There are no places on the ${map.name} map yet.`);
+  const picked: LocationRow[] = [];
+  let available = pool.slice();
+  for (let attempts = 0; picked.length < count && attempts < count * 6; attempts++) {
+    if (!available.length) available = pool.slice(); // fewer countries than rounds: allow repeats
+    const total = available.reduce((a, g) => a + g.n, 0);
+    let r = Math.random() * total;
+    let gi = 0;
+    while (gi < available.length - 1 && (r -= available[gi].n) > 0) gi++;
+    const g = available[gi];
+    available.splice(gi, 1);
+    const row = await env.DB.prepare(
+      'SELECT id, pano, lat, lng, heading, place FROM locations WHERE active = 1 AND country = ? AND source = ? LIMIT 1 OFFSET ?',
+    )
+      .bind(g.country, g.source, Math.floor(Math.random() * g.n))
+      .first<LocationRow>();
+    if (!row || picked.some(p => p.id === row.id)) continue;
+    if (row.pano && !(await panoStillThere(env, row))) continue;
+    picked.push(row);
+  }
+  if (picked.length < count) throw new HttpError(503, 'Could not find enough places. Try again.');
+  return picked;
+}
+
+/** Google sometimes retires panoramas. With a server key, check each one when a match is made and retire it from the pool if it has gone. */
+async function panoStillThere(env: Env, row: LocationRow): Promise<boolean> {
+  if (!env.MAPS_SERVER_KEY || !row.pano) return true;
+  try {
+    const u = new URL('https://maps.googleapis.com/maps/api/streetview/metadata');
+    u.search = new URLSearchParams({ pano: row.pano, key: env.MAPS_SERVER_KEY }).toString();
+    const res = await fetch(u, { signal: AbortSignal.timeout(4000) });
+    const data = (await res.json()) as { status: string; location?: { lat: number; lng: number } };
+    if (data.status === 'OK' && data.location) {
+      row.lat = data.location.lat;
+      row.lng = data.location.lng;
+      return true;
+    }
+    if (data.status === 'ZERO_RESULTS' || data.status === 'NOT_FOUND') {
+      await env.DB.prepare('UPDATE locations SET active = 0 WHERE id = ?').bind(row.id).run();
+      return false;
+    }
+    return true; // quota or key trouble: don't punish the location
+  } catch {
+    return true;
+  }
+}
+
+/* ---------- Matches ---------- */
+
+export interface MatchRow {
+  id: string;
+  code: string;
+  kind: MatchKind;
+  map: string;
+  rounds: number;
+  round_seconds: number;
+  created_by: string | null;
+  created_at: number;
+}
+
+export interface MatchRound {
+  round: number;
+  pano: string | null;
+  lat: number;
+  lng: number;
+  heading: number;
+  place: string;
+}
+
+export async function createMatch(
+  env: Env,
+  kind: MatchKind,
+  mapId: string,
+  createdBy: string | null,
+  fixed?: { id: string; code: string },
+): Promise<MatchRow> {
+  const map = mapById(mapId);
+  if (!map) throw new HttpError(400, 'Unknown map.');
+  const places = await pickLocations(env, map, ROUNDS);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row: MatchRow = {
+      id: fixed?.id ?? randomToken(12),
+      code: fixed?.code ?? shortCode(),
+      kind,
+      map: map.id,
+      rounds: ROUNDS,
+      round_seconds: ROUND_SECONDS,
+      created_by: createdBy,
+      created_at: Date.now(),
+    };
+    try {
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO matches (id, code, kind, map, rounds, round_seconds, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(
+          row.id,
+          row.code,
+          row.kind,
+          row.map,
+          row.rounds,
+          row.round_seconds,
+          row.created_by,
+          row.created_at,
+        ),
+        ...places.map((p, i) =>
+          env.DB.prepare(
+            'INSERT INTO match_rounds (match_id, round, location_id, pano, lat, lng, heading, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          ).bind(row.id, i + 1, p.id, p.pano, p.lat, p.lng, p.heading, p.place),
+        ),
+      ]);
+      return row;
+    } catch (e) {
+      if (!String(e).includes('UNIQUE')) throw e;
+      if (fixed) {
+        // Someone else made today's match a moment ago: use theirs.
+        const existing = await matchById(env, fixed.id);
+        if (existing) return existing;
+      }
+    }
+  }
+  throw new HttpError(500, 'Could not create the match.');
+}
+
+const matchById = (env: Env, id: string) => env.DB.prepare('SELECT * FROM matches WHERE id = ?').bind(id).first<MatchRow>();
+
+export async function matchByCode(env: Env, code: string): Promise<MatchRow> {
+  const m = await env.DB.prepare('SELECT * FROM matches WHERE code = ?').bind(code.trim().toUpperCase()).first<MatchRow>();
+  if (!m) throw new HttpError(404, 'No match with that code.');
+  return m;
+}
+
+export async function matchRounds(env: Env, matchId: string): Promise<MatchRound[]> {
+  const { results } = await env.DB.prepare('SELECT round, pano, lat, lng, heading, place FROM match_rounds WHERE match_id = ? ORDER BY round')
+    .bind(matchId)
+    .all<MatchRound>();
+  return results;
+}
+
+/** Today's match for a map: the same five places for everyone, made on first request. */
+export async function dailyMatch(env: Env, mapId: string): Promise<MatchRow> {
+  const map = mapById(mapId);
+  if (!map) throw new HttpError(400, 'Unknown map.');
+  const day = todayUtc();
+  const id = `daily:${day}:${map.id}`;
+  const existing = await matchById(env, id);
+  if (existing) return existing;
+  const code = map.id === 'world' ? day : `${day}-${map.id}`.toUpperCase();
+  return createMatch(env, 'daily', map.id, null, { id, code });
+}
+
+/* ---------- Plays (one player's run through a daily or challenge match) ---------- */
+
+export async function startPlay(env: Env, match: MatchRow, player: Player): Promise<string> {
+  if (match.kind === 'live') throw new HttpError(400, 'Live matches are played together: open the live link.');
+  await env.DB.prepare('INSERT OR IGNORE INTO plays (id, match_id, player_id, started_at) VALUES (?, ?, ?, ?)')
+    .bind(randomToken(12), match.id, player.id, Date.now())
+    .run();
+  const row = await env.DB.prepare('SELECT id FROM plays WHERE match_id = ? AND player_id = ?').bind(match.id, player.id).first<{ id: string }>();
+  return row!.id;
+}
+
+interface PlayRow {
+  id: string;
+  match_id: string;
+  player_id: string;
+  finished_at: number | null;
+  total: number;
+  code: string;
+  kind: MatchKind;
+  map: string;
+  rounds: number;
+  round_seconds: number;
+}
+
+interface PlayRoundRow {
+  round: number;
+  started_at: number;
+  deadline: number;
+  pin_lat: number | null;
+  pin_lng: number | null;
+  locked_at: number | null;
+  timed_out: number;
+  km: number | null;
+  points: number | null;
+  pano: string | null;
+  lat: number;
+  lng: number;
+  heading: number;
+  place: string;
+}
+
+async function playRow(env: Env, playId: string, player: Player): Promise<PlayRow> {
+  const row = await env.DB.prepare(
+    `SELECT pl.id, pl.match_id, pl.player_id, pl.finished_at, pl.total, m.code, m.kind, m.map, m.rounds, m.round_seconds
+       FROM plays pl JOIN matches m ON m.id = pl.match_id
+      WHERE pl.id = ? AND pl.player_id = ?`,
+  )
+    .bind(playId, player.id)
+    .first<PlayRow>();
+  if (!row) throw new HttpError(404, 'No such game.');
+  return row;
+}
+
+async function playRounds(env: Env, play: PlayRow): Promise<PlayRoundRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT pr.round, pr.started_at, pr.deadline, pr.pin_lat, pr.pin_lng, pr.locked_at, pr.timed_out, pr.km, pr.points,
+            mr.pano, mr.lat, mr.lng, mr.heading, mr.place
+       FROM play_rounds pr JOIN match_rounds mr ON mr.match_id = ? AND mr.round = pr.round
+      WHERE pr.play_id = ? ORDER BY pr.round`,
+  )
+    .bind(play.match_id, play.id)
+    .all<PlayRoundRow>();
+  return results;
+}
+
+const scaleFor = (mapId: string): number => (mapById(mapId) ?? MAPS[0]).scaleKm;
+
+/** Locks a round: with the given pin, or the last pin placed, or none. Only touches rounds that are still open. */
+async function lockRound(env: Env, play: PlayRow, r: PlayRoundRow, pin: LatLng | null, timedOut: boolean, now: number): Promise<boolean> {
+  const km = pin ? haversineKm(pin, [r.lat, r.lng]) : null;
+  const points = km == null ? 0 : scoreFor(km, scaleFor(play.map));
+  const res = await env.DB.prepare(
+    `UPDATE play_rounds SET pin_lat = ?, pin_lng = ?, locked_at = ?, timed_out = ?, km = ?, points = ?
+      WHERE play_id = ? AND round = ? AND locked_at IS NULL`,
+  )
+    .bind(pin?.[0] ?? null, pin?.[1] ?? null, now, timedOut ? 1 : 0, km, points, play.id, r.round)
+    .run();
+  return res.meta.changes === 1;
+}
+
+/** Rounds whose clock ran out while nobody was looking are settled with whatever pin was down. */
+async function settle(env: Env, play: PlayRow, rounds: PlayRoundRow[], now: number): Promise<boolean> {
+  let changed = false;
+  for (const r of rounds) {
+    if (r.locked_at == null && now > r.deadline + GRACE_MS) {
+      const pin: LatLng | null = r.pin_lat != null && r.pin_lng != null ? [r.pin_lat, r.pin_lng] : null;
+      changed = (await lockRound(env, play, r, pin, true, r.deadline)) || changed;
+    }
+  }
+  return changed;
+}
+
+async function updateTotals(env: Env, play: PlayRow): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE plays SET
+       total = (SELECT COALESCE(SUM(points), 0) FROM play_rounds WHERE play_id = ?1 AND locked_at IS NOT NULL),
+       finished_at = CASE WHEN (SELECT count(*) FROM play_rounds WHERE play_id = ?1 AND locked_at IS NOT NULL) >= ?2
+                          THEN COALESCE(finished_at, ?3) ELSE NULL END
+     WHERE id = ?1`,
+  )
+    .bind(play.id, play.rounds, Date.now())
+    .run();
+}
+
+export async function playState(env: Env, playId: string, player: Player): Promise<PlayState> {
+  const now = Date.now();
+  let play = await playRow(env, playId, player);
+  let rounds = await playRounds(env, play);
+  if (await settle(env, play, rounds, now)) {
+    await updateTotals(env, play);
+    play = await playRow(env, playId, player);
+    rounds = await playRounds(env, play);
+  }
+  const results: RoundResult[] = [];
+  let current: RoundView | null = null;
+  for (const r of rounds) {
+    const pin: LatLng | null = r.pin_lat != null && r.pin_lng != null ? [r.pin_lat, r.pin_lng] : null;
+    if (r.locked_at != null) {
+      results.push({ round: r.round, place: r.place, answer: [r.lat, r.lng], pin, km: r.km, points: r.points ?? 0, timedOut: !!r.timed_out });
+    } else {
+      current = {
+        round: r.round,
+        pano: r.pano,
+        hint: r.pano ? null : [r.lat, r.lng],
+        heading: r.heading,
+        startedAt: r.started_at,
+        deadline: r.deadline,
+        pin,
+      };
+    }
+  }
+  return {
+    id: play.id,
+    code: play.code,
+    kind: play.kind,
+    map: play.map,
+    mapName: (mapById(play.map) ?? MAPS[0]).name,
+    rounds: play.rounds,
+    roundSeconds: play.round_seconds,
+    total: results.reduce((a, r) => a + r.points, 0),
+    results,
+    current,
+    finished: results.length >= play.rounds,
+    serverNow: now,
+  };
+}
+
+/** Starts the next round's clock. Safe to repeat: an open round is returned as it is. */
+export async function nextRound(env: Env, playId: string, player: Player): Promise<PlayState> {
+  const state = await playState(env, playId, player);
+  if (state.current || state.finished) return state;
+  const now = Date.now();
+  await env.DB.prepare('INSERT OR IGNORE INTO play_rounds (play_id, round, started_at, deadline) VALUES (?, ?, ?, ?)')
+    .bind(playId, state.results.length + 1, now, now + state.roundSeconds * 1000)
+    .run();
+  return playState(env, playId, player);
+}
+
+export async function placePin(env: Env, playId: string, player: Player, round: number, pin: LatLng): Promise<void> {
+  await playRow(env, playId, player); // ownership check
+  await env.DB.prepare(
+    'UPDATE play_rounds SET pin_lat = ?, pin_lng = ? WHERE play_id = ? AND round = ? AND locked_at IS NULL AND deadline + ? >= ?',
+  )
+    .bind(pin[0], pin[1], playId, round, GRACE_MS, Date.now())
+    .run();
+}
+
+export async function lockGuess(env: Env, playId: string, player: Player, round: number, pin: LatLng): Promise<PlayState> {
+  const play = await playRow(env, playId, player);
+  const rounds = await playRounds(env, play);
+  const r = rounds.find(x => x.round === round);
+  if (!r) throw new HttpError(409, 'That round has not started.');
+  const now = Date.now();
+  if (r.locked_at == null) {
+    if (now <= r.deadline + GRACE_MS) await lockRound(env, play, r, pin, now > r.deadline, now);
+    else await settle(env, play, rounds, now);
+    await updateTotals(env, play);
+  }
+  return playState(env, playId, player);
+}
+
+/* ---------- Results, history, what's in progress ---------- */
+
+export async function matchSummary(env: Env, match: MatchRow, player: Player): Promise<MatchSummary> {
+  const mine = await env.DB.prepare('SELECT id, finished_at FROM plays WHERE match_id = ? AND player_id = ?')
+    .bind(match.id, player.id)
+    .first<{ id: string; finished_at: number | null }>();
+  const count = await env.DB.prepare('SELECT count(*) AS n FROM plays WHERE match_id = ?').bind(match.id).first<{ n: number }>();
+  let standings: Standing[] | null = null;
+  if (mine?.finished_at) {
+    const { results } = await env.DB.prepare(
+      `SELECT pl.id AS play_id, pl.player_id, p.name, p.picture, pl.total, pl.finished_at,
+              pr.round, pr.km, pr.points, pr.pin_lat, pr.pin_lng
+         FROM plays pl JOIN players p ON p.id = pl.player_id
+         LEFT JOIN play_rounds pr ON pr.play_id = pl.id AND pr.locked_at IS NOT NULL
+        WHERE pl.match_id = ?
+        ORDER BY pl.total DESC, pr.round`,
+    )
+      .bind(match.id)
+      .all<{
+        play_id: string;
+        player_id: string;
+        name: string;
+        picture: string | null;
+        total: number;
+        finished_at: number | null;
+        round: number | null;
+        km: number | null;
+        points: number | null;
+        pin_lat: number | null;
+        pin_lng: number | null;
+      }>();
+    const byPlayer = new Map<string, Standing>();
+    for (const r of results) {
+      let s = byPlayer.get(r.player_id);
+      if (!s) {
+        s = { playerId: r.player_id, name: r.name, picture: r.picture, total: r.total, finished: r.finished_at != null, rounds: [] };
+        byPlayer.set(r.player_id, s);
+      }
+      if (r.round != null) {
+        s.rounds.push({
+          round: r.round,
+          km: r.km,
+          points: r.points ?? 0,
+          pin: r.pin_lat != null && r.pin_lng != null ? [r.pin_lat, r.pin_lng] : null,
+        });
+      }
+    }
+    standings = [...byPlayer.values()].sort((a, b) => b.total - a.total);
+  }
+  return {
+    code: match.code,
+    kind: match.kind,
+    map: match.map,
+    mapName: (mapById(match.map) ?? MAPS[0]).name,
+    rounds: match.rounds,
+    createdBy: match.created_by,
+    createdAt: match.created_at,
+    myPlayId: mine?.id ?? null,
+    myFinished: !!mine?.finished_at,
+    standings,
+    playerCount: count?.n ?? 0,
+  };
+}
+
+/** The places of a finished match, for drawing everyone's pins. Only for players who have finished it. */
+export async function matchAnswers(env: Env, match: MatchRow, player: Player): Promise<{ round: number; place: string; answer: LatLng }[]> {
+  const mine = await env.DB.prepare('SELECT finished_at FROM plays WHERE match_id = ? AND player_id = ?')
+    .bind(match.id, player.id)
+    .first<{ finished_at: number | null }>();
+  if (!mine?.finished_at) throw new HttpError(403, 'Finish the match first.');
+  return (await matchRounds(env, match.id)).map(r => ({ round: r.round, place: r.place, answer: [r.lat, r.lng] as LatLng }));
+}
+
+export async function history(env: Env, player: Player): Promise<HistoryItem[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT pl.match_id, pl.started_at, pl.total, pl.finished_at, m.code, m.kind, m.map
+       FROM plays pl JOIN matches m ON m.id = pl.match_id
+      WHERE pl.player_id = ? ORDER BY pl.started_at DESC LIMIT 60`,
+  )
+    .bind(player.id)
+    .all<{ match_id: string; started_at: number; total: number; finished_at: number | null; code: string; kind: MatchKind; map: string }>();
+  if (!results.length) return [];
+  const ids = results.map(r => r.match_id);
+  const { results: others } = await env.DB.prepare(
+    `SELECT pl.match_id, p.name, pl.total, pl.finished_at FROM plays pl JOIN players p ON p.id = pl.player_id
+      WHERE pl.player_id != ? AND pl.match_id IN (${ids.map(() => '?').join(',')})
+      ORDER BY pl.total DESC`,
+  )
+    .bind(player.id, ...ids)
+    .all<{ match_id: string; name: string; total: number; finished_at: number | null }>();
+  return results.map(r => ({
+    code: r.code,
+    kind: r.kind,
+    map: r.map,
+    mapName: (mapById(r.map) ?? MAPS[0]).name,
+    playedAt: r.started_at,
+    total: r.total,
+    finished: r.finished_at != null,
+    others: others.filter(o => o.match_id === r.match_id).map(o => ({ name: o.name, total: o.total, finished: o.finished_at != null })),
+  }));
+}
+
+export async function activePlays(env: Env, player: Player): Promise<ActivePlay[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT pl.id AS playId, m.code, m.kind, m.map,
+            (SELECT count(*) FROM play_rounds WHERE play_id = pl.id AND locked_at IS NOT NULL) AS roundsDone,
+            (SELECT deadline FROM play_rounds WHERE play_id = pl.id AND locked_at IS NULL) AS deadline
+       FROM plays pl JOIN matches m ON m.id = pl.match_id
+      WHERE pl.player_id = ? AND pl.finished_at IS NULL AND m.kind != 'live'
+      ORDER BY pl.started_at DESC LIMIT 10`,
+  )
+    .bind(player.id)
+    .all<ActivePlay>();
+  return results;
+}

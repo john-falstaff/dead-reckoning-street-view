@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars*
+.env*
+/tmp/
+scripts/locations/cache/
+scripts/locations/out/
+.tsbuild/

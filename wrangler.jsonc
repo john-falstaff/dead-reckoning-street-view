@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dead-reckoning",
+  // The personal Cloudflare account. A deploy with credentials for any other account fails.
+  "account_id": "33a06238a5449ceafbec5f2bb1db8f11",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/auth/*", "/invite/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dead-reckoning",
+      "database_id": "49a75d5b-d8dc-4d22-80c2-2f3b819d2a9e",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "LIVE", "class_name": "LiveMatch" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveMatch"] }],
+  "vars": {
+    // Public by design: the OAuth client id is sent to every browser that signs in.
+    "GOOGLE_CLIENT_ID": ""
+  }
+  // Secrets (wrangler secret put): GOOGLE_CLIENT_SECRET, MAPS_BROWSER_KEY, MAPS_SERVER_KEY, ADMIN_EMAIL.
+}
