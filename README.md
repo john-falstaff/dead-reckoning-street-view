@@ -62,6 +62,8 @@ node scripts/locations/generate.mjs --sql
 ./scripts/wrangler.sh d1 execute DB --remote --file scripts/locations/out/locations.sql
 ```
 
+**Watch the free plan's write limit.** On Cloudflare's free plan, D1 allows 100,000 row writes a day, and index entries count. Loading the full pool of about 32,000 places takes about 130,000 writes, which uses up the day's allowance. The game then can't save anything until midnight UTC. To reload the pool on the free plan, split `locations.sql` and load it over two days.
+
 `scripts/locations/countries.mjs` sets how many places each country gets, which is also how often it comes up. Once a map has generated places, the starter towns stop being used on it. When a match is made, the Worker checks each panorama still exists and retires any that Google has removed.
 
 Country outlines come from [Natural Earth](https://www.naturalearthdata.com/) (public domain). Place names come from [GeoNames](https://www.geonames.org/) (CC BY 4.0).

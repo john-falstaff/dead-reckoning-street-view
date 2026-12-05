@@ -28,7 +28,14 @@ export default {
       return await route(request, url, env, ctx);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, { status: e.status });
-      console.error('request failed', url.pathname, e);
+      const message = e instanceof Error ? e.message : String(e);
+      console.error('request failed', url.pathname, message, e instanceof Error ? e.stack : '');
+      if (/daily row write limit|exceeded D1/i.test(message)) {
+        return json(
+          { error: 'The game has used up its free database allowance for today, so it cannot save anything until midnight UTC. Sorry.' },
+          { status: 503 },
+        );
+      }
       return json({ error: 'Something went wrong on the server.' }, { status: 500 });
     }
   },

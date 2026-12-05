@@ -1,7 +1,7 @@
 // Daily and challenge matches: one player against the clock, with the server keeping score.
 
 import { GRACE_MS, type LatLng, type MatchSummary, type PlayState, type RoundResult } from '../shared/game';
-import { ApiError, api } from './api';
+import { ApiError, api, serverNow } from './api';
 import * as G from './game';
 import * as M from './maps';
 import { $, fatal, fmt, h, km, mark, shareOrCopy, show } from './ui';
@@ -73,8 +73,13 @@ async function refresh(first = false): Promise<void> {
       apply(s);
     }
   } catch (e) {
-    if (e instanceof ApiError && e.status === 0) G.toast(e.message, 5000);
-    else fatal((e as Error).message);
+    if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
+      // No signal, or the server is in trouble: say so and keep trying.
+      G.toast(e.message, 8000);
+      setTimeout(() => {
+        if (id === playId) void refresh(first);
+      }, 15000);
+    } else fatal((e as Error).message);
   }
 }
 
@@ -85,9 +90,12 @@ async function lock(ll: LatLng): Promise<void> {
   try {
     apply(await api<PlayState>(`/api/plays/${playId}/guess`, { round: state.current.round, lat: ll[0], lng: ll[1] }));
   } catch (e) {
-    G.toast((e as Error).message, 5000);
+    G.toast((e as Error).message, 8000);
     const b = $<HTMLButtonElement>('#guessBtn');
     b.disabled = false;
+    b.textContent = 'Try again';
+    // If the clock has run out, keep asking the server until it has settled the round.
+    if (state?.current && serverNow() > state.current.deadline) setTimeout(() => void refresh(), 5000);
   } finally {
     busy = false;
   }
@@ -99,6 +107,8 @@ function apply(s: PlayState): void {
   const doneRounds = s.results.length;
   G.setHud(`Round ${Math.min(s.rounds, doneRounds + (s.current ? 1 : 0)) || 1} of ${s.rounds}`, fmt(s.total));
   if (s.current) {
+    // The clock ran out but the server had not settled the round yet: ask again shortly.
+    if (serverNow() > s.current.deadline + GRACE_MS) setTimeout(() => void refresh(), 3000);
     void G.playRound(s.current, s.code).then(ok => {
       if (!ok) G.toast('Street View could not load this place. Pin your best guess anyway.', 6000);
     });
