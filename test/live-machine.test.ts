@@ -78,7 +78,7 @@ describe('rounds', () => {
     const t0 = 1_000_000;
     const s = started(t0);
     pin(s, 'b', 1, [51.4, -0.1], t0 + 1000);
-    expect(tick(s, t0 + 179_999).changed).toBe(false);
+    expect(tick(s, t0 + 179_999)).toMatchObject({ changed: false });
     tick(s, t0 + 180_000);
     expect(s.phase).toBe('reveal');
     const ea = s.history[0].entries.find(e => e.playerId === 'a')!;
@@ -90,9 +90,9 @@ describe('rounds', () => {
 
   it('ignores guesses for the wrong round or after locking', () => {
     const s = started();
-    expect(lockGuess(s, 'a', 2, [0, 0], 1_000_100).changed).toBe(false);
+    expect(lockGuess(s, 'a', 2, [0, 0], 1_000_100)).toMatchObject({ changed: false });
     lockGuess(s, 'a', 1, [0, 0], 1_000_100);
-    expect(lockGuess(s, 'a', 1, [51.5, -0.12], 1_000_200).changed).toBe(false);
+    expect(lockGuess(s, 'a', 1, [51.5, -0.12], 1_000_200)).toMatchObject({ changed: false });
     expect(s.guesses.a.pin).toEqual([0, 0]);
   });
 

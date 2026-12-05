@@ -186,7 +186,13 @@ function render(s: LiveState): void {
     const last = s.round >= s.rounds;
     const iVoted = s.players.find(p => p.id === meId)?.ready;
     const waitingFor = s.players.filter(p => p.connected && !p.ready && p.id !== meId).map(p => p.name);
-    const wait = iVoted && waitingFor.length ? `Waiting for ${waitingFor.join(', ')}` : autoText(s);
+    const waitNow = () => [iVoted && waitingFor.length ? `Waiting for ${waitingFor.join(', ')}.` : '', autoText(s) ?? ''].filter(Boolean).join(' ');
+    const wait = waitNow();
+    bannerTimer = window.setInterval(() => {
+      const w = $('#rsWait');
+      w.textContent = waitNow() ?? '';
+      w.hidden = !w.textContent;
+    }, 1000);
     if (first) {
       G.showReveal({
         title: `Round ${s.round} of ${s.rounds}`,

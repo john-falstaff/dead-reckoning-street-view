@@ -8,7 +8,7 @@ export const TARGETS = {
   CH: 250, AT: 250, DK: 200, NO: 600, SE: 600, FI: 500, IS: 150, FO: 30, EE: 120, LV: 120,
   LT: 150, PL: 700, CZ: 300, SK: 200, HU: 250, SI: 100, HR: 200, RS: 200, ME: 60, AL: 100,
   MK: 80, GR: 400, BG: 250, RO: 450, UA: 400, MT: 30, AD: 15, MC: 10, SM: 10, LI: 10,
-  GI: 10, IM: 30, JE: 20, GG: 15, RU: 1200, TR: 600,
+  IM: 30, JE: 20, GG: 15, RU: 1200, TR: 600,
   // Asia
   JP: 1100, KR: 350, TW: 250, HK: 60, MO: 15, SG: 60, MY: 300, TH: 500, KH: 150, LA: 100,
   ID: 700, PH: 400, IN: 800, BD: 150, LK: 150, BT: 40, MN: 200, KZ: 350, KG: 100, IL: 150,

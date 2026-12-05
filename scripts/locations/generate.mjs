@@ -117,7 +117,7 @@ function loadCities() {
   for (const line of readFileSync(join(CACHE, 'cities5000.txt'), 'utf8').split('\n')) {
     const c = line.split('\t');
     if (c.length < 15) continue;
-    const city = { name: c[2] || c[1], lat: +c[4], lng: +c[5], pop: +c[14] };
+    const city = { name: c[1] || c[2], lat: +c[4], lng: +c[5], pop: +c[14] };
     const key = `${Math.floor(city.lat)}:${Math.floor(city.lng)}`;
     (grid.get(key) ?? grid.set(key, []).get(key)).push(city);
   }
@@ -151,7 +151,7 @@ function serverKey() {
 let requests = 0;
 async function metadata(key, lat, lng, radius) {
   const u = new URL('https://maps.googleapis.com/maps/api/streetview/metadata');
-  u.search = new URLSearchParams({ location: `${lat.toFixed(6)},${lng.toFixed(6)}`, radius: String(radius), source: 'outdoor', key }).toString();
+  u.search = new URLSearchParams({ location: `${lat.toFixed(6)},${lng.toFixed(6)}`, radius: String(radius), source: 'google', key }).toString();
   for (let attempt = 0; attempt < 4; attempt++) {
     requests++;
     try {
