@@ -76,9 +76,9 @@ async function findNear(L: Libs, hint: LatLng): Promise<string | null> {
 }
 
 /**
- * Street View measures its box when it is created and does not always notice later changes,
- * notably on iPhones after the app has been in the background or the screen has turned.
- * Tell it to measure again whenever the box might have changed.
+ * Street View measures its box when it is created. Created in a hidden or zero-sized box, it
+ * keeps a wrong size even after the box appears (seen on a Pixel 8 as a small square in the
+ * corner). Tell it to measure again whenever the box might have changed.
  */
 export function fitPano(): void {
   if (!pano || !libs) return;
