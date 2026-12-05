@@ -1,0 +1,67 @@
+# Dead Reckoning
+
+A Street View guessing game. You're dropped somewhere, you look around, and you pin where you think you are. There are five rounds of three minutes each, worth up to 5,000 points a round.
+
+- **Today's match:** the same five places for everyone that day.
+- **Challenge:** you play first, then send the link, and others try to beat you.
+- **Live:** two or more players play the same places at the same time. Once one player guesses, the others have 30 seconds.
+
+Live at https://dead-reckoning.jnelsey.workers.dev. Sign-in is with Google. The admin can create invite links that each work once.
+
+## How it fits together
+
+| Part | What it is |
+|---|---|
+| `src/worker/` | The Cloudflare Worker: Google sign-in, sessions, the match API |
+| `src/worker/live.ts` | `LiveMatch`, a Durable Object per live match: WebSockets and the round clock |
+| `src/worker/live-machine.ts` | The rules of a live match, as plain functions (tested in `test/`) |
+| `src/client/` | The browser app: no framework, Google Maps JavaScript API |
+| `src/shared/game.ts` | Rules, scoring and the API's types, shared by both sides |
+| `migrations/` | D1 schema, plus the prototype's 148 towns as a starter pool |
+| `scripts/locations/` | Builds the large pool of places from Street View metadata |
+
+The server picks every match's places and holds every round's deadline, and the scoring happens on the server too. A reload or an accidental back-swipe doesn't lose a game, and the clock keeps running while you're away. The page also adds a history entry, so one stray back-swipe stays in the game.
+
+## Working on it
+
+```sh
+npm install
+npx wrangler d1 migrations apply DB --local
+npm run dev          # http://localhost:5173, with a "local test sign-in" on the sign-in page
+npm test
+npm run check        # TypeScript, Worker and browser
+```
+
+`.dev.vars` (not committed) holds local settings:
+
+```
+DEV_LOGIN=1
+ADMIN_EMAIL=tester@example.com
+MAPS_BROWSER_KEY=...   # needed for Street View locally
+```
+
+## Deploying
+
+Run every Wrangler command through `./scripts/wrangler.sh`. It uses an API token for the personal Cloudflare account, stored in the system keyring, so it can't touch any other account this machine is logged in to. `wrangler.jsonc` also pins the account ID.
+
+```sh
+npm run db:migrate:remote
+npm run deploy
+./scripts/wrangler.sh secret put GOOGLE_CLIENT_SECRET   # and MAPS_BROWSER_KEY, MAPS_SERVER_KEY, ADMIN_EMAIL
+```
+
+`GOOGLE_CLIENT_ID` is a plain variable in `wrangler.jsonc`; it isn't secret.
+
+## The location pool
+
+```sh
+node scripts/locations/generate.mjs --check                 # no Google calls
+node scripts/locations/generate.mjs --only GB,IE --scale 0.1
+node scripts/locations/generate.mjs                         # all countries; stop and rerun to carry on
+node scripts/locations/generate.mjs --sql
+./scripts/wrangler.sh d1 execute DB --remote --file scripts/locations/out/locations.sql
+```
+
+`scripts/locations/countries.mjs` sets how many places each country gets, which is also how often it comes up. Once a map has generated places, the starter towns stop being used on it. When a match is made, the Worker checks each panorama still exists and retires any that Google has removed.
+
+Country outlines come from [Natural Earth](https://www.naturalearthdata.com/) (public domain). Place names come from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
