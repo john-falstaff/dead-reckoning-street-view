@@ -17,7 +17,7 @@ import {
   playState,
   startPlay,
 } from './matches';
-import { MAPS, mapById, type LatLng, type MeResponse } from '../shared/game';
+import { MAPS, POOLS, mapById, matchName, type LatLng, type MeResponse, type PoolId } from '../shared/game';
 
 export { LiveMatch } from './live';
 
@@ -93,15 +93,15 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
   if (path === '/api/history' && method === 'GET') return json(await history(env, player));
 
   if (path === '/api/daily' && method === 'POST') {
-    const { map } = await readJson<{ map?: string }>(request);
-    const match = await dailyMatch(env, map || 'world');
+    const { map, pool } = await readJson<{ map?: string; pool?: string }>(request);
+    const match = await dailyMatch(env, map || 'world', poolFrom(pool));
     return json({ code: match.code, playId: await startPlay(env, match, player) });
   }
 
   if (path === '/api/matches' && method === 'POST') {
-    const { kind, map } = await readJson<{ kind?: string; map?: string }>(request);
+    const { kind, map, pool } = await readJson<{ kind?: string; map?: string; pool?: string }>(request);
     if (kind !== 'challenge' && kind !== 'live') throw new HttpError(400, 'Unknown kind of match.');
-    const match = await createMatch(env, kind, map || 'world', player.id);
+    const match = await createMatch(env, kind, map || 'world', poolFrom(pool), player.id);
     if (kind === 'live') {
       await env.LIVE.getByName(match.id).init(await liveInit(env, match, player));
       return json({ code: match.code });
@@ -135,18 +135,24 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
   throw new HttpError(404, 'Not found.');
 }
 
+function poolFrom(pool: string | undefined): PoolId {
+  if (pool === undefined) return 'anywhere';
+  if (!POOLS.some(p => p.id === pool)) throw new HttpError(400, 'Unknown pool.');
+  return pool as PoolId;
+}
+
 function latLng(body: { lat: unknown; lng: unknown }): LatLng {
   if (!isFiniteLatLng(body.lat, body.lng)) throw new HttpError(400, 'Bad position.');
   return [body.lat as number, normLng(body.lng as number)];
 }
 
-async function liveInit(env: Env, match: { id: string; code: string; map: string; round_seconds: number }, host: { id: string; name: string; picture: string | null }) {
+async function liveInit(env: Env, match: { id: string; code: string; map: string; pool: string; round_seconds: number }, host: { id: string; name: string; picture: string | null }) {
   const map = mapById(match.map) ?? MAPS[0];
   return {
     matchId: match.id,
     code: match.code,
     map: map.id,
-    mapName: map.name,
+    mapName: matchName(map.id, match.pool),
     scaleKm: map.scaleKm,
     roundSeconds: match.round_seconds,
     places: (await matchRounds(env, match.id)).map(r => ({ pano: r.pano, lat: r.lat, lng: r.lng, heading: r.heading, place: r.place })),

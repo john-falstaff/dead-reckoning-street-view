@@ -4,6 +4,7 @@ A Street View guessing game. You're dropped somewhere, you look around, and you 
 
 - **Today's match:** the same five places for everyone that day.
 - **Challenge:** you play first, then send the link, and others try to beat you.
+- **Places:** Anywhere, or Towns and cities for more signs and landmarks to go on.
 - **Live:** two or more players play the same places at the same time. Once one player guesses, the others have 30 seconds.
 
 Live at https://dead-reckoning.jnelsey.workers.dev. Sign-in is with Google. The admin can create invite links that each work once.
@@ -60,7 +61,14 @@ node scripts/locations/generate.mjs --only GB,IE --scale 0.1
 node scripts/locations/generate.mjs                         # all countries; stop and rerun to carry on
 node scripts/locations/generate.mjs --sql
 ./scripts/wrangler.sh d1 execute DB --remote --file scripts/locations/out/locations.sql
+
+# The smaller "Towns and cities" pool: points around populated places, weighted by population
+node scripts/locations/generate.mjs --urban
+node scripts/locations/generate.mjs --urban --sql
+./scripts/wrangler.sh d1 execute DB --remote --file scripts/locations/out/urban.sql
 ```
+
+Every match draws from one pool: **Anywhere** (`source = 'generated'`, about 32,000 places) or **Towns and cities** (`source = 'urban'`, about 9,700 places). The player picks the pool next to the map.
 
 **Watch the free plan's write limit.** On Cloudflare's free plan, D1 allows 100,000 row writes a day, and index entries count. Loading the full pool of about 32,000 places takes about 130,000 writes, which uses up the day's allowance. The game then can't save anything until midnight UTC. To reload the pool on the free plan, split `locations.sql` and load it over two days.
 

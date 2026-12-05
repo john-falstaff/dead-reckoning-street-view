@@ -51,11 +51,17 @@
     <div class="inline"><input id="inviteUrl" readonly><button class="btn" id="inviteCopy" type="button">Copy</button></div>
   </div>
   <section id="resume" class="stack" hidden></section>
-  <div class="field">
-    <label for="mapSel">Map</label>
-    <select id="mapSel"></select>
-    <small id="mapNote"></small>
+  <div class="choose">
+    <div class="field">
+      <label for="mapSel">Map</label>
+      <select id="mapSel"></select>
+    </div>
+    <div class="field">
+      <label for="poolSel">Places</label>
+      <select id="poolSel"></select>
+    </div>
   </div>
+  <small class="note" id="mapNote"></small>
   <div class="stack">
     <button class="btn primary big-btn" id="dailyBtn" type="button">Today's match <small>Same five places for everyone today</small></button>
     <button class="btn big-btn" id="liveBtn" type="button">Play live <small>Send a link, play the same places at the same time</small></button>

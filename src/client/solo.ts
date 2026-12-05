@@ -137,8 +137,15 @@ function revealResult(s: PlayState, r: RoundResult): void {
 async function summary(s: PlayState): Promise<void> {
   G.dropTrap();
   G.leaveGame();
+  await showSummary(s, meId);
+}
+
+const KIND_NAMES = { daily: 'Daily', challenge: 'Challenge', live: 'Live' } as const;
+
+/** Your results for a finished match, with standings and something to share. Used at the end of a game and from history. */
+export async function showSummary(s: PlayState, me: string, known?: MatchSummary): Promise<void> {
   show('summary');
-  $('#smCode').textContent = `${s.kind === 'daily' ? 'Daily' : 'Challenge'} · ${s.mapName} · ${s.code}`;
+  $('#smCode').textContent = `${KIND_NAMES[s.kind]} · ${s.mapName} · ${s.code}`;
   $('#smTitle').textContent = 'Final score';
   $('#smTotal').textContent = `${fmt(s.total)} / ${fmt(s.rounds * 5000)}`;
   $('#smTable').replaceChildren(
@@ -156,10 +163,12 @@ async function summary(s: PlayState): Promise<void> {
     ),
   );
   const link = `${location.origin}/m/${encodeURIComponent(s.code)}`;
+  // A live match can't be replayed, so its share has no "your turn" link.
   const text =
-    `🌍 Dead Reckoning · ${s.kind === 'daily' ? 'Daily ' : ''}${s.code}${s.map !== 'world' ? ' · ' + s.mapName : ''}\n` +
+    `🌍 Dead Reckoning · ${s.kind === 'challenge' ? '' : KIND_NAMES[s.kind] + ' '}${s.code}${s.mapName !== 'World' ? ' · ' + s.mapName : ''}\n` +
     s.results.map(r => mark(r.points, r.timedOut, !!r.pin)).join('') +
-    `\n🏆 *${fmt(s.total)}* / ${fmt(s.rounds * 5000)}\n\nYour turn 👇\n${link}`;
+    `\n🏆 *${fmt(s.total)}* / ${fmt(s.rounds * 5000)}` +
+    (s.kind === 'live' ? '' : `\n\nYour turn 👇\n${link}`);
   $<HTMLTextAreaElement>('#shareText').value = text;
   $('#smShareBox').hidden = false;
   const copy = $<HTMLButtonElement>('#copyBtn');
@@ -168,8 +177,8 @@ async function summary(s: PlayState): Promise<void> {
   copy.onclick = () => void shareOrCopy(text, copy);
   $('#smOthers').replaceChildren();
   try {
-    const m = await api<MatchSummary>(`/api/matches/${encodeURIComponent(s.code)}`);
-    renderStandings($('#smOthers'), m, meId);
+    const m = known ?? (await api<MatchSummary>(`/api/matches/${encodeURIComponent(s.code)}`));
+    renderStandings($('#smOthers'), m, me);
   } catch {
     // standings are a bonus
   }

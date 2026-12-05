@@ -1,17 +1,23 @@
-import type { HistoryItem, MatchSummary, MeResponse } from '../shared/game';
+import { POOLS, type HistoryItem, type MatchSummary, type MeResponse, type PlayState, type PoolId } from '../shared/game';
 import { api, serverNow } from './api';
 import { lastLive } from './live';
-import { renderStandings } from './solo';
+import { renderStandings, showSummary } from './solo';
 import { $, clock, fmt, h, show } from './ui';
 
 type Nav = (path: string, replace?: boolean) => void;
 
-const MAP_KEY = 'dr-map';
-const chosenMap = (): string => {
+const remembered = (key: string, fallback: string): string => {
   try {
-    return localStorage.getItem(MAP_KEY) || 'world';
+    return localStorage.getItem(key) || fallback;
   } catch {
-    return 'world';
+    return fallback;
+  }
+};
+const remember = (key: string, value: string): void => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // private mode
   }
 };
 
@@ -62,31 +68,38 @@ export function renderHome(me: MeResponse, nav: Nav): void {
   homeMsg.hidden = !params.get('invite');
   if (params.get('invite')) homeMsg.textContent = 'You are already signed in, so that invite link was not needed.';
 
-  // Map choice
+  // Map and pool choice, remembered between visits. A map with too few places in the chosen pool is greyed out.
   const sel = $<HTMLSelectElement>('#mapSel');
-  sel.replaceChildren(
-    ...me.maps.map(m => {
-      const o = h('option', { value: m.id }, `${m.name} · ${fmt(m.locations)} places`);
-      if (m.locations < 5) o.disabled = true;
-      return o;
-    }),
-  );
-  const want = chosenMap();
-  sel.value = me.maps.some(m => m.id === want && m.locations >= 5) ? want : 'world';
-  sel.onchange = () => {
-    try {
-      localStorage.setItem(MAP_KEY, sel.value);
-    } catch {
-      // private mode
-    }
+  const poolSel = $<HTMLSelectElement>('#poolSel');
+  poolSel.replaceChildren(...POOLS.map(p => h('option', { value: p.id }, p.name)));
+  poolSel.value = POOLS.some(p => p.id === remembered('dr-pool', 'anywhere')) ? remembered('dr-pool', 'anywhere') : 'anywhere';
+  const fillMaps = () => {
+    const pool = poolSel.value as PoolId;
+    const want = sel.value || remembered('dr-map', 'world');
+    sel.replaceChildren(
+      ...me.maps.map(m => {
+        const o = h('option', { value: m.id }, m.name);
+        if ((m.places[pool] ?? 0) < 5) o.disabled = true;
+        return o;
+      }),
+    );
+    const usable = me.maps.filter(m => (m.places[pool] ?? 0) >= 5);
+    sel.value = usable.some(m => m.id === want) ? want : (usable[0]?.id ?? 'world');
+    $('#mapNote').textContent = usable.length ? '' : 'These places are still being loaded. Try Anywhere for now.';
   };
-  const total = me.maps.find(m => m.id === 'world')?.locations ?? 0;
-  $('#mapNote').textContent = total < 1000 ? 'The big pool of places is not loaded yet, so rounds start near well-known towns.' : '';
+  fillMaps();
+  sel.onchange = () => remember('dr-map', sel.value);
+  poolSel.onchange = () => {
+    remember('dr-pool', poolSel.value);
+    fillMaps();
+  };
+  const choice = () => ({ map: sel.value, pool: poolSel.value });
 
   // Games in progress
   const resume = $('#resume');
   const items: HTMLElement[] = [];
-  for (const a of me.active) {
+  // Only the three most recent: older unfinished games are still in History.
+  for (const a of me.active.slice(0, 3)) {
     const left = a.deadline ? a.deadline - serverNow() : null;
     const status = left != null && left > 0 ? `Round ${a.roundsDone + 1} · ${clock(left)} left` : `${a.roundsDone} of 5 rounds played`;
     items.push(
@@ -126,17 +139,17 @@ export function renderHome(me: MeResponse, nav: Nav): void {
   };
   const daily = $<HTMLButtonElement>('#dailyBtn');
   daily.onclick = busy(daily, async () => {
-    const r = await api<{ playId: string }>('/api/daily', { map: sel.value });
+    const r = await api<{ playId: string }>('/api/daily', choice());
     nav(`/play/${r.playId}`);
   });
   const liveBtn = $<HTMLButtonElement>('#liveBtn');
   liveBtn.onclick = busy(liveBtn, async () => {
-    const r = await api<{ code: string }>('/api/matches', { kind: 'live', map: sel.value });
+    const r = await api<{ code: string }>('/api/matches', { kind: 'live', ...choice() });
     nav(`/live/${r.code}`);
   });
   const challenge = $<HTMLButtonElement>('#challengeBtn');
   challenge.onclick = busy(challenge, async () => {
-    const r = await api<{ playId: string }>('/api/matches', { kind: 'challenge', map: sel.value });
+    const r = await api<{ playId: string }>('/api/matches', { kind: 'challenge', ...choice() });
     nav(`/play/${r.playId}`);
   });
   $<HTMLFormElement>('#joinForm').onsubmit = async e => {
@@ -169,14 +182,15 @@ export async function renderMatch(code: string, nav: Nav, meId: string): Promise
   if (m.kind === 'live') {
     if (!m.myFinished) return nav(`/live/${m.code}`, true);
   }
+  // Finished: show your own results, the standings and the share button.
+  if (m.myFinished && m.myPlayId) {
+    return showSummary(await api<PlayState>(`/api/plays/${m.myPlayId}`), meId, m);
+  }
   show('match');
   $('#mtCode').textContent = `${m.kind === 'daily' ? 'Daily' : m.kind === 'live' ? 'Live' : 'Challenge'} · ${m.mapName} · ${m.code}`;
   const play = $<HTMLButtonElement>('#mtPlay');
   play.hidden = true;
-  if (m.myFinished) {
-    $('#mtTitle').textContent = 'Results';
-    $('#mtText').textContent = m.playerCount > 1 ? '' : 'Nobody else has played this one yet.';
-  } else if (m.myPlayId) {
+  if (m.myPlayId) {
     $('#mtTitle').textContent = 'In progress';
     $('#mtText').textContent = 'You have started this match. The clock kept running while you were away.';
     play.hidden = false;
@@ -185,7 +199,7 @@ export async function renderMatch(code: string, nav: Nav, meId: string): Promise
   } else {
     $('#mtTitle').textContent = m.kind === 'daily' ? "Today's match" : 'A challenge';
     $('#mtText').textContent =
-      `${m.rounds} rounds on the ${m.mapName} map, three minutes each.` +
+      `${m.rounds} rounds, three minutes each, on ${m.mapName}.` +
       (m.playerCount ? ` ${m.playerCount} ${m.playerCount === 1 ? 'person has' : 'people have'} played it. You see their scores when you finish.` : '');
     play.hidden = false;
     play.textContent = 'Play';

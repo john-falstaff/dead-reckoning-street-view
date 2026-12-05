@@ -32,6 +32,23 @@ export const MAPS: MapDef[] = [
 
 export const mapById = (id: string): MapDef | undefined => MAPS.find(m => m.id === id);
 
+export type PoolId = 'anywhere' | 'cities';
+
+/** Which places a match draws from. `source` is the locations.source the pool uses. */
+export const POOLS: { id: PoolId; name: string; short: string; source: string }[] = [
+  { id: 'anywhere', name: 'Anywhere', short: '', source: 'generated' },
+  { id: 'cities', name: 'Towns and cities', short: 'Towns and cities', source: 'urban' },
+];
+
+export const poolById = (id: string | null | undefined): (typeof POOLS)[number] => POOLS.find(p => p.id === id) ?? POOLS[0];
+
+/** What a match is called in headings: "World", or "Europe · Towns and cities". */
+export function matchName(mapId: string, pool: string): string {
+  const map = mapById(mapId) ?? MAPS[0];
+  const p = poolById(pool);
+  return p.short ? `${map.name} · ${p.short}` : map.name;
+}
+
 const rad = (d: number) => (d * Math.PI) / 180;
 
 export function haversineKm(a: LatLng, b: LatLng): number {
@@ -62,7 +79,8 @@ export interface Me {
 export interface MapInfo {
   id: string;
   name: string;
-  locations: number;
+  /** How many places each pool has on this map. */
+  places: Record<PoolId, number>;
 }
 
 export interface ActivePlay {
@@ -110,6 +128,7 @@ export interface PlayState {
   code: string;
   kind: MatchKind;
   map: string;
+  pool: PoolId;
   mapName: string;
   rounds: number;
   roundSeconds: number;
@@ -124,6 +143,7 @@ export interface MatchSummary {
   code: string;
   kind: MatchKind;
   map: string;
+  pool: PoolId;
   mapName: string;
   rounds: number;
   createdBy: string | null;
@@ -148,6 +168,7 @@ export interface HistoryItem {
   code: string;
   kind: MatchKind;
   map: string;
+  pool: PoolId;
   mapName: string;
   playedAt: number;
   total: number;

@@ -9,6 +9,10 @@
 //   node scripts/locations/generate.mjs [--only GB,IE] [--scale 0.1] [--concurrency 16]
 //   node scripts/locations/generate.mjs --sql      writes out/locations.sql from the JSONL
 //
+// With --urban it builds the separate "towns and cities" pool instead (out/urban.jsonl,
+// out/urban.sql, source 'urban'): points are picked around populated places, weighted by
+// population, and snapped to the nearest panorama within a few hundred metres.
+//
 // Needs the server key in the keyring (service dead-reckoning, key maps-server-key) or in
 // MAPS_SERVER_KEY. Reads cache/ne_50m_admin_0_countries.geojson (Natural Earth, public
 // domain) and cache/cities5000.txt (GeoNames, CC BY 4.0).
@@ -22,11 +26,13 @@ import { NAMES, TARGETS } from './countries.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const CACHE = join(here, 'cache');
 const OUT = join(here, 'out');
-const JSONL = join(OUT, 'locations.jsonl');
 mkdirSync(OUT, { recursive: true });
 
 const args = process.argv.slice(2);
 const flag = name => args.includes('--' + name);
+const URBAN = flag('urban');
+const NAME = URBAN ? 'urban' : 'locations';
+const JSONL = join(OUT, NAME + '.jsonl');
 const opt = (name, dflt) => {
   const i = args.indexOf('--' + name);
   return i >= 0 ? args[i + 1] : dflt;
@@ -112,16 +118,48 @@ const insideCountry = (country, lat, lng) => country.polys.some(p => {
 
 /* ---------- Place names ---------- */
 
+// Neighbourhoods, historical, abandoned and destroyed places make poor names and anchors.
+const SKIP_CODES = new Set(['PPLX', 'PPLH', 'PPLQ', 'PPLW', 'PPLCH']);
+
 function loadCities() {
   const grid = new Map();
+  const byCountry = new Map();
   for (const line of readFileSync(join(CACHE, 'cities5000.txt'), 'utf8').split('\n')) {
     const c = line.split('\t');
-    if (c.length < 15) continue;
-    const city = { name: c[1] || c[2], lat: +c[4], lng: +c[5], pop: +c[14] };
+    if (c.length < 15 || SKIP_CODES.has(c[7])) continue;
+    const city = { name: c[1] || c[2], lat: +c[4], lng: +c[5], pop: +c[14], country: c[8] };
     const key = `${Math.floor(city.lat)}:${Math.floor(city.lng)}`;
     (grid.get(key) ?? grid.set(key, []).get(key)).push(city);
+    (byCountry.get(city.country) ?? byCountry.set(city.country, []).get(city.country)).push(city);
   }
+  grid.byCountry = byCountry;
   return grid;
+}
+
+/** Towns and cities of a country to sample around, weighted towards bigger places. */
+function anchorsFor(cities, iso) {
+  const all = cities.byCountry.get(iso) ?? [];
+  const big = all.filter(c => c.pop >= 10000);
+  const list = (big.length ? big : all).map(c => ({ ...c, w: Math.pow(Math.max(c.pop, 1000), 0.6) }));
+  const total = list.reduce((a, c) => a + c.w, 0);
+  return { list, total };
+}
+
+function randomPointNear(anchors) {
+  if (!anchors.list.length) return null;
+  let r = Math.random() * anchors.total;
+  let city = anchors.list[0];
+  for (const c of anchors.list) if ((r -= c.w) <= 0) {
+    city = c;
+    break;
+  }
+  // Bigger places spread further: about 1 km for a small town, up to 6 km for a big city.
+  const radiusKm = Math.min(6, 0.8 + Math.sqrt(city.pop) / 500);
+  const d = radiusKm * Math.sqrt(Math.random());
+  const a = Math.random() * 2 * Math.PI;
+  const lat = city.lat + (d / 111.2) * Math.cos(a);
+  const lng = city.lng + ((d / 111.2) * Math.sin(a)) / Math.max(0.2, Math.cos(rad(city.lat)));
+  return [lat, lng];
 }
 
 function label(grid, country, lat, lng) {
@@ -197,20 +235,24 @@ async function generate() {
   const jobs = [...countries.values()].filter(c => !only?.length || only.includes(c.iso));
   const report = [];
   for (const country of jobs) {
-    const target = Math.max(1, Math.round(TARGETS[country.iso] * scale));
+    // The towns-and-cities pool is smaller: about 30% of each country's share, at most 600.
+    const base = URBAN ? Math.min(600, Math.max(5, Math.round(TARGETS[country.iso] * 0.3))) : TARGETS[country.iso];
+    const target = Math.max(1, Math.round(base * scale));
+    const anchors = URBAN ? anchorsFor(cities, country.iso) : null;
     const mine = byCountry.get(country.iso) ?? [];
     let tries = 0;
     const maxTries = Math.max(60, target * 10);
     const started = mine.length;
     // Nearby duplicates make for repetitive games: keep places at least this far apart.
-    const minGapKm = Math.min(5, Math.sqrt(country.totalArea * 12300 / target) / 4);
+    const minGapKm = URBAN ? 0.3 : Math.min(5, Math.sqrt(country.totalArea * 12300 / target) / 4);
+    const radii = URBAN ? [150, 400] : [2000, 20000];
     async function worker() {
       while (mine.length < target && tries < maxTries) {
         tries++;
-        const p = randomPointIn(country);
-        if (!p) continue;
-        let m = await metadata(key, p[0], p[1], 2000);
-        if (m.status !== 'OK') m = await metadata(key, p[0], p[1], 20000);
+        const p = URBAN ? randomPointNear(anchors) : randomPointIn(country);
+        if (!p) break;
+        let m = await metadata(key, p[0], p[1], radii[0]);
+        if (m.status !== 'OK') m = await metadata(key, p[0], p[1], radii[1]);
         if (m.status !== 'OK' || !m.pano_id || !m.location) continue;
         if (!/Google/.test(m.copyright || '') || seen.has(m.pano_id)) continue;
         const { lat, lng } = m.location;
@@ -255,14 +297,14 @@ function sql() {
     const chunk = rows.slice(i, i + 200);
     parts.push(
       'INSERT OR IGNORE INTO locations (pano, lat, lng, heading, country, continent, place, source, added_at) VALUES\n' +
-        chunk.map(l => `(${q(l.pano)},${l.lat},${l.lng},${l.heading},${q(l.country)},${q(l.continent)},${q(l.place)},'generated',${now})`).join(',\n') +
+        chunk.map(l => `(${q(l.pano)},${l.lat},${l.lng},${l.heading},${q(l.country)},${q(l.continent)},${q(l.place)},'${URBAN ? 'urban' : 'generated'}',${now})`).join(',\n') +
         ';',
     );
   }
-  writeFileSync(join(OUT, 'locations.sql'), parts.join('\n') + '\n');
+  writeFileSync(join(OUT, NAME + '.sql'), parts.join('\n') + '\n');
   const counts = {};
   for (const l of rows) counts[l.continent] = (counts[l.continent] ?? 0) + 1;
-  console.log(`Wrote ${rows.length} places to out/locations.sql`, counts);
+  console.log(`Wrote ${rows.length} places to out/${NAME}.sql`, counts);
 }
 
 function check() {

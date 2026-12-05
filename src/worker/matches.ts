@@ -4,6 +4,9 @@ import { HttpError, randomToken, shortCode } from './http';
 import {
   GRACE_MS,
   MAPS,
+  POOLS,
+  matchName,
+  poolById,
   ROUNDS,
   ROUND_SECONDS,
   haversineKm,
@@ -17,6 +20,7 @@ import {
   type MapInfo,
   type MatchKind,
   type MatchSummary,
+  type PoolId,
   type PlayState,
   type RoundResult,
   type RoundView,
@@ -50,16 +54,23 @@ export const forgetPoolCache = (): void => {
 const inMap = (map: MapDef, g: CountryGroup): boolean =>
   map.countries.length ? map.countries.includes(g.country) : map.continents.length ? map.continents.includes(g.continent) : true;
 
-/** Generated locations replace the starter towns as soon as a map has any. */
-function groupsFor(map: MapDef, groups: CountryGroup[]): CountryGroup[] {
+/** The towns-and-cities pool uses only its own places. The anywhere pool uses generated places, or the starter towns until a map has any. */
+function groupsFor(map: MapDef, pool: PoolId, groups: CountryGroup[]): CountryGroup[] {
   const mine = groups.filter(g => inMap(map, g));
-  const generated = mine.filter(g => g.source !== 'seed');
-  return generated.length ? generated : mine;
+  const source = poolById(pool).source;
+  const own = mine.filter(g => g.source === source);
+  if (own.length || pool !== 'anywhere') return own;
+  return mine.filter(g => g.source === 'seed');
 }
 
 export async function mapInfo(env: Env): Promise<MapInfo[]> {
   const groups = await countryGroups(env);
-  return MAPS.map(m => ({ id: m.id, name: m.name, locations: groupsFor(m, groups).reduce((a, g) => a + g.n, 0) }));
+  const count = (m: MapDef, pool: PoolId) => groupsFor(m, pool, groups).reduce((a, g) => a + g.n, 0);
+  return MAPS.map(m => ({
+    id: m.id,
+    name: m.name,
+    places: Object.fromEntries(POOLS.map(p => [p.id, count(m, p.id)])) as Record<PoolId, number>,
+  }));
 }
 
 interface LocationRow {
@@ -72,9 +83,9 @@ interface LocationRow {
 }
 
 /** Picks distinct places, spread across countries in proportion to how many places each country has in the pool. */
-export async function pickLocations(env: Env, map: MapDef, count: number): Promise<LocationRow[]> {
-  const pool = groupsFor(map, await countryGroups(env));
-  if (!pool.length) throw new HttpError(503, `There are no places on the ${map.name} map yet.`);
+export async function pickLocations(env: Env, map: MapDef, poolId: PoolId, count: number): Promise<LocationRow[]> {
+  const pool = groupsFor(map, poolId, await countryGroups(env));
+  if (!pool.length) throw new HttpError(503, `There are no places for ${matchName(map.id, poolId)} yet.`);
   const picked: LocationRow[] = [];
   let available = pool.slice();
   for (let attempts = 0; picked.length < count && attempts < count * 6; attempts++) {
@@ -128,6 +139,7 @@ export interface MatchRow {
   code: string;
   kind: MatchKind;
   map: string;
+  pool: PoolId;
   rounds: number;
   round_seconds: number;
   created_by: string | null;
@@ -147,18 +159,20 @@ export async function createMatch(
   env: Env,
   kind: MatchKind,
   mapId: string,
+  pool: PoolId,
   createdBy: string | null,
   fixed?: { id: string; code: string },
 ): Promise<MatchRow> {
   const map = mapById(mapId);
   if (!map) throw new HttpError(400, 'Unknown map.');
-  const places = await pickLocations(env, map, ROUNDS);
+  const places = await pickLocations(env, map, pool, ROUNDS);
   for (let attempt = 0; attempt < 3; attempt++) {
     const row: MatchRow = {
       id: fixed?.id ?? randomToken(12),
       code: fixed?.code ?? shortCode(),
       kind,
       map: map.id,
+      pool,
       rounds: ROUNDS,
       round_seconds: ROUND_SECONDS,
       created_by: createdBy,
@@ -166,11 +180,14 @@ export async function createMatch(
     };
     try {
       await env.DB.batch([
-        env.DB.prepare('INSERT INTO matches (id, code, kind, map, rounds, round_seconds, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(
+        env.DB.prepare(
+          'INSERT INTO matches (id, code, kind, map, pool, rounds, round_seconds, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ).bind(
           row.id,
           row.code,
           row.kind,
           row.map,
+          row.pool,
           row.rounds,
           row.round_seconds,
           row.created_by,
@@ -210,16 +227,16 @@ export async function matchRounds(env: Env, matchId: string): Promise<MatchRound
   return results;
 }
 
-/** Today's match for a map: the same five places for everyone, made on first request. */
-export async function dailyMatch(env: Env, mapId: string): Promise<MatchRow> {
+/** Today's match for a map and pool: the same five places for everyone, made on first request. */
+export async function dailyMatch(env: Env, mapId: string, pool: PoolId): Promise<MatchRow> {
   const map = mapById(mapId);
   if (!map) throw new HttpError(400, 'Unknown map.');
   const day = todayUtc();
-  const id = `daily:${day}:${map.id}`;
+  const id = `daily:${day}:${map.id}` + (pool === 'anywhere' ? '' : `:${pool}`);
   const existing = await matchById(env, id);
   if (existing) return existing;
-  const code = map.id === 'world' ? day : `${day}-${map.id}`.toUpperCase();
-  return createMatch(env, 'daily', map.id, null, { id, code });
+  const code = [day, map.id === 'world' ? '' : map.id, pool === 'anywhere' ? '' : pool].filter(Boolean).join('-').toUpperCase();
+  return createMatch(env, 'daily', map.id, pool, null, { id, code });
 }
 
 /* ---------- Plays (one player's run through a daily or challenge match) ---------- */
@@ -242,6 +259,7 @@ interface PlayRow {
   code: string;
   kind: MatchKind;
   map: string;
+  pool: PoolId;
   rounds: number;
   round_seconds: number;
 }
@@ -265,7 +283,7 @@ interface PlayRoundRow {
 
 async function playRow(env: Env, playId: string, player: Player): Promise<PlayRow> {
   const row = await env.DB.prepare(
-    `SELECT pl.id, pl.match_id, pl.player_id, pl.finished_at, pl.total, m.code, m.kind, m.map, m.rounds, m.round_seconds
+    `SELECT pl.id, pl.match_id, pl.player_id, pl.finished_at, pl.total, m.code, m.kind, m.map, m.pool, m.rounds, m.round_seconds
        FROM plays pl JOIN matches m ON m.id = pl.match_id
       WHERE pl.id = ? AND pl.player_id = ?`,
   )
@@ -358,7 +376,8 @@ export async function playState(env: Env, playId: string, player: Player): Promi
     code: play.code,
     kind: play.kind,
     map: play.map,
-    mapName: (mapById(play.map) ?? MAPS[0]).name,
+    pool: play.pool,
+    mapName: matchName(play.map, play.pool),
     rounds: play.rounds,
     roundSeconds: play.round_seconds,
     total: results.reduce((a, r) => a + r.points, 0),
@@ -456,7 +475,8 @@ export async function matchSummary(env: Env, match: MatchRow, player: Player): P
     code: match.code,
     kind: match.kind,
     map: match.map,
-    mapName: (mapById(match.map) ?? MAPS[0]).name,
+    pool: match.pool,
+    mapName: matchName(match.map, match.pool),
     rounds: match.rounds,
     createdBy: match.created_by,
     createdAt: match.created_at,
@@ -478,12 +498,12 @@ export async function matchAnswers(env: Env, match: MatchRow, player: Player): P
 
 export async function history(env: Env, player: Player): Promise<HistoryItem[]> {
   const { results } = await env.DB.prepare(
-    `SELECT pl.match_id, pl.started_at, pl.total, pl.finished_at, m.code, m.kind, m.map
+    `SELECT pl.match_id, pl.started_at, pl.total, pl.finished_at, m.code, m.kind, m.map, m.pool
        FROM plays pl JOIN matches m ON m.id = pl.match_id
       WHERE pl.player_id = ? ORDER BY pl.started_at DESC LIMIT 60`,
   )
     .bind(player.id)
-    .all<{ match_id: string; started_at: number; total: number; finished_at: number | null; code: string; kind: MatchKind; map: string }>();
+    .all<{ match_id: string; started_at: number; total: number; finished_at: number | null; code: string; kind: MatchKind; map: string; pool: PoolId }>();
   if (!results.length) return [];
   const ids = results.map(r => r.match_id);
   const { results: others } = await env.DB.prepare(
@@ -497,7 +517,8 @@ export async function history(env: Env, player: Player): Promise<HistoryItem[]> 
     code: r.code,
     kind: r.kind,
     map: r.map,
-    mapName: (mapById(r.map) ?? MAPS[0]).name,
+    pool: r.pool,
+    mapName: matchName(r.map, r.pool),
     playedAt: r.started_at,
     total: r.total,
     finished: r.finished_at != null,
