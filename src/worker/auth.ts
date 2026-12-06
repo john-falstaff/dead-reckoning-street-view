@@ -141,13 +141,20 @@ export async function finishLogin(request: Request, url: URL, env: Env): Promise
     return fail('failed');
   }
 
-  const result = await admitPlayer(env, {
-    sub: claims.sub,
-    email: claims.email.toLowerCase(),
-    name: claims.name || claims.email.split('@')[0],
-    picture: claims.picture || null,
-    invite: row.invite,
-  });
+  let result: { id: string } | null;
+  try {
+    result = await admitPlayer(env, {
+      sub: claims.sub,
+      email: claims.email.toLowerCase(),
+      name: claims.name || claims.email.split('@')[0],
+      picture: claims.picture || null,
+      invite: row.invite,
+    });
+  } catch (e) {
+    console.error('admitting player failed', e instanceof Error ? e.message : e);
+    // Keep the invite on the address so trying again still uses it.
+    return redirect('/?signin=failed' + (row.invite ? '&invite=' + encodeURIComponent(row.invite) : ''), { 'set-cookie': clear });
+  }
   if (!result) return fail('not-invited');
   const cookie = await createSession(env, url, result.id);
   return redirect(row.next_path, { 'set-cookie': [clear, cookie] });
@@ -181,20 +188,25 @@ async function admitPlayer(
       .run();
     return existing;
   }
+  if (!isAdminEmail && !who.invite) return null;
   const id = randomToken(12);
   const now = Date.now();
+  // The player row must exist before the invite can point at it (invites.used_by is a foreign key).
+  await env.DB.prepare('INSERT INTO players (id, google_sub, email, name, picture, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, who.sub, who.email, who.name, who.picture, isAdminEmail ? 1 : 0, now)
+    .run();
   if (!isAdminEmail) {
-    if (!who.invite) return null;
     const claimed = await env.DB.prepare(
       'UPDATE invites SET used_by = ?, used_at = ? WHERE token = ? AND used_by IS NULL AND expires_at > ?',
     )
       .bind(id, now, who.invite, now)
       .run();
-    if (claimed.meta.changes !== 1) return null;
+    if (claimed.meta.changes !== 1) {
+      // Used already, expired, or never existed: undo.
+      await env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id).run();
+      return null;
+    }
   }
-  await env.DB.prepare('INSERT INTO players (id, google_sub, email, name, picture, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, who.sub, who.email, who.name, who.picture, isAdminEmail ? 1 : 0, now)
-    .run();
   return { id };
 }
 
@@ -219,6 +231,13 @@ export async function devLogin(url: URL, env: Env): Promise<Response> {
   if (env.DEV_LOGIN !== '1' || !local) throw new HttpError(404, 'Not found.');
   const email = (url.searchParams.get('email') || 'dev@example.com').toLowerCase();
   const name = url.searchParams.get('name') || email.split('@')[0];
+  const invite = url.searchParams.get('invite');
+  if (invite) {
+    // Same path as a real Google sign-in, so invites can be tested locally.
+    const admitted = await admitPlayer(env, { sub: null, email, name, picture: null, invite });
+    if (!admitted) return redirect('/?signin=not-invited');
+    return redirect(safeNext(url.searchParams.get('next')), { 'set-cookie': await createSession(env, url, admitted.id) });
+  }
   let player = await env.DB.prepare('SELECT id FROM players WHERE email = ?').bind(email).first<{ id: string }>();
   if (!player) {
     player = { id: randomToken(12) };
