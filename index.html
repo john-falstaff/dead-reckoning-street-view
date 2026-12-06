@@ -106,6 +106,23 @@
   <ul class="chips" id="chips" hidden></ul>
   <p class="banner" id="banner" hidden></p>
   <button class="btn float" id="restart" type="button">Back to start</button>
+  <button class="compass" id="compass" type="button" aria-label="Compass: tap to face north">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="47" class="c-face"/>
+      <g id="compassRose">
+        <g class="c-ticks">
+          <path d="M80.4 19.6l-4.2 4.2M23.8 76.2l-4.2 4.2M19.6 19.6l4.2 4.2M76.2 76.2l4.2 4.2" class="c-minor"/>
+        </g>
+        <path d="M50 18l8 32H42z" class="c-north"/>
+        <path d="M50 82l-8-32h16z" class="c-south"/>
+        <text x="50" y="13.5" class="c-n">N</text>
+        <text x="89" y="54" class="c-l">E</text>
+        <text x="50" y="94" class="c-l">S</text>
+        <text x="11" y="54" class="c-l">W</text>
+      </g>
+      <circle cx="50" cy="50" r="4" class="c-hub"/>
+    </svg>
+  </button>
   <button class="btn primary float" id="openMap" type="button">Open map to guess</button>
   <div class="panel" id="panel">
     <div id="result" hidden>

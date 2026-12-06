@@ -269,6 +269,10 @@ export function wireGame(): void {
   $('#openMap').addEventListener('click', () => setPanel('open'));
   $('#closeMap').addEventListener('click', () => setPanel(''));
   $('#restart').addEventListener('click', () => M.backToStart());
+  // The rose turns against the view, so its N always points north.
+  const rose = $('#compassRose');
+  M.onHeading(heading => rose.setAttribute('transform', `rotate(${-heading} 50 50)`));
+  $('#compass').addEventListener('click', () => M.faceNorth());
   guessBtn().addEventListener('click', () => {
     if (!handlers) return;
     if (mode === 'play' && pin) {

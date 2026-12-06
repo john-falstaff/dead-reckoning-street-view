@@ -142,14 +142,30 @@ export async function showRound(el: HTMLElement, view: RoundView, key: string): 
       clickToGo: true,
       imageDateControl: false,
     });
+    const p = pano;
+    p.addListener('pov_changed', () => headingHandler?.(p.getPov().heading ?? 0));
   } else {
     pano.setPano(panoId);
     pano.setPov(pov);
     pano.setZoom(0);
   }
+  headingHandler?.(pov.heading);
   fitPano();
   setTimeout(fitPano, 400);
   return true;
+}
+
+let headingHandler: ((heading: number) => void) | null = null;
+
+/** Called whenever the view turns, with the compass heading in degrees (0 is north). */
+export function onHeading(fn: (heading: number) => void): void {
+  headingHandler = fn;
+}
+
+/** Turn to face north, keeping the same tilt. */
+export function faceNorth(): void {
+  if (!pano) return;
+  pano.setPov({ heading: 0, pitch: pano.getPov().pitch ?? 0 });
 }
 
 export function backToStart(): void {

@@ -65,14 +65,24 @@ a { color: var(--ink) }
 .hud b { font: 800 24px/1 var(--f-display); font-variant-numeric: tabular-nums }
 .hud .time { min-width: 44px; text-align: right; padding-left: 12px; border-left: 1px solid var(--line) }
 .hud .time.low { color: var(--pin) }
-.chips { position: absolute; z-index: 2; left: 10px; top: calc(58px + var(--safe-top)); margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px) }
+.chips { position: absolute; z-index: 2; left: 10px; top: calc(58px + var(--safe-top)); margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 96px) }
 .chips li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(13, 24, 38, .86); font-size: 13px }
 .chips li.locked { color: var(--good) }
 .chips li.away { opacity: .6 }
-.banner { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); top: calc(96px + var(--safe-top)); padding: 8px 14px; border-radius: 8px; background: var(--pin); color: var(--on-pin); font: 700 17px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap }
+.banner { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); top: calc(134px + var(--safe-top)); padding: 8px 14px; border-radius: 8px; background: var(--pin); color: var(--on-pin); font: 700 17px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap }
 .toast { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(90px + var(--safe-bottom)); padding: 10px 14px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); font-size: 14px; max-width: calc(100% - 32px); text-align: center }
 .float { position: absolute; z-index: 2; right: 10px }
 #restart { top: calc(10px + var(--safe-top)); min-height: 40px; font-size: 15px; padding: 8px 12px }
+.compass { position: absolute; z-index: 2; right: 10px; top: calc(60px + var(--safe-top)); width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; filter: drop-shadow(0 1px 3px rgba(0,0,0,.5)) }
+.compass svg { width: 100%; height: 100%; display: block }
+.c-face { fill: rgba(13, 24, 38, .86); stroke: var(--line); stroke-width: 2 }
+.c-ticks path { stroke: var(--muted); stroke-width: 3; stroke-linecap: round }
+.c-ticks .c-minor { stroke-width: 2; opacity: .6 }
+.c-north { fill: var(--pin) }
+.c-south { fill: var(--ink); opacity: .85 }
+.c-hub { fill: var(--paper); stroke: var(--ink); stroke-width: 2 }
+.compass text { font: 700 13px/1 var(--f-display); text-anchor: middle; dominant-baseline: middle; fill: var(--muted) }
+.compass .c-n { fill: var(--pin); font-size: 15px }
 #openMap { bottom: calc(26px + var(--safe-bottom)) }
 #loading { position: absolute; z-index: 5; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--paper); font: 800 28px/1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; padding: 24px; text-align: center }
 .panel { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 64%; display: none; flex-direction: column; background: var(--card); border-top: 1px solid var(--line); padding-bottom: var(--safe-bottom) }
