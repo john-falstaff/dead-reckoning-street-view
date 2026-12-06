@@ -84,7 +84,10 @@ export function fitPano(): void {
   if (!pano || !libs) return;
   const p = pano;
   const L = libs;
-  requestAnimationFrame(() => L.core.event.trigger(p, 'resize'));
+  requestAnimationFrame(() => {
+    L.core.event.trigger(p, 'resize');
+    viewChanged();
+  });
 }
 
 let watching = false;
@@ -124,6 +127,7 @@ export async function showRound(el: HTMLElement, view: RoundView, key: string): 
   shownKey = id;
   const pov = { heading: view.heading, pitch: 0 };
   watchSize(el);
+  panoEl = el;
   await sized(el);
   if (!pano) {
     pano = new L.sv.StreetViewPanorama(el, {
@@ -143,23 +147,51 @@ export async function showRound(el: HTMLElement, view: RoundView, key: string): 
       imageDateControl: false,
     });
     const p = pano;
-    p.addListener('pov_changed', () => headingHandler?.(p.getPov().heading ?? 0));
+    p.addListener('pov_changed', () => viewChanged());
+    p.addListener('zoom_changed', () => viewChanged());
   } else {
     pano.setPano(panoId);
     pano.setPov(pov);
     pano.setZoom(0);
   }
-  headingHandler?.(pov.heading);
+  viewChanged();
   fitPano();
   setTimeout(fitPano, 400);
   return true;
 }
 
-let headingHandler: ((heading: number) => void) | null = null;
+export interface ViewInfo {
+  /** Compass heading of the centre of the view, degrees, 0 is north. */
+  heading: number;
+  /** Street View's focal length in CSS pixels: a direction d degrees right of centre is f·tan(d) pixels right of centre. */
+  focal: number;
+}
 
-/** Called whenever the view turns, with the compass heading in degrees (0 is north). */
-export function onHeading(fn: (heading: number) => void): void {
-  headingHandler = fn;
+let viewHandler: ((v: ViewInfo) => void) | null = null;
+let panoEl: HTMLElement | null = null;
+
+/** Called whenever the view turns, zooms or changes size. */
+export function onView(fn: (v: ViewInfo) => void): void {
+  viewHandler = fn;
+}
+
+/**
+ * How Street View frames a view, measured in Chrome: zoom z asks for 180/2^z degrees across,
+ * but it never shows more than about 90 degrees top to bottom. On a portrait phone that second
+ * limit wins at normal zoom, so about 50 degrees fit across the screen.
+ */
+function focalLength(w: number, h: number, zoom: number): number {
+  const across = 180 / Math.pow(2, zoom);
+  const fromWidth = across >= 179 ? 0 : w / 2 / Math.tan((across / 2) * (Math.PI / 180));
+  const fromHeight = h / 2; // tan(45°) = 1
+  return Math.max(fromWidth, fromHeight);
+}
+
+function viewChanged(): void {
+  if (!pano || !viewHandler) return;
+  const el = panoEl;
+  if (!el) return;
+  viewHandler({ heading: pano.getPov().heading ?? 0, focal: focalLength(el.clientWidth, el.clientHeight, pano.getZoom() ?? 0) });
 }
 
 /** Turn to face north, keeping the same tilt. */

@@ -263,15 +263,52 @@ export function setRevealButton(text: string, enabled: boolean, wait?: string): 
   w.textContent = wait ?? '';
 }
 
+/* ---------- Compass strip ---------- */
+
+const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+let marks: { el: HTMLElement; deg: number }[] | null = null;
+
+function tapeMarks(): { el: HTMLElement; deg: number }[] {
+  if (marks) return marks;
+  const box = $('#tapeMarks');
+  marks = [];
+  for (let deg = 0; deg < 360; deg += 5) {
+    const tick = document.createElement('i');
+    if (deg % 15 === 0) tick.className = 'major';
+    box.append(tick);
+    marks.push({ el: tick, deg });
+    if (deg % 15 === 0) {
+      // Letters every 45°, small degree numbers in between.
+      const label = document.createElement('b');
+      label.textContent = deg % 45 === 0 ? POINTS[deg / 45] : String(deg);
+      label.className = deg === 0 ? 'n' : deg % 45 ? 'deg' : deg % 90 ? 'mid' : '';
+      box.append(label);
+      marks.push({ el: label, deg });
+    }
+  }
+  return marks;
+}
+
+/** Puts each mark where its direction appears on screen, so E sits over whatever faces east. */
+function drawTape(v: M.ViewInfo): void {
+  const tape = $('#compass');
+  const half = tape.clientWidth / 2;
+  for (const m of tapeMarks()) {
+    const d = ((((m.deg - v.heading) % 360) + 540) % 360) - 180; // -180..180, right is positive
+    const x = Math.abs(d) < 85 ? half + v.focal * Math.tan((d * Math.PI) / 180) : -100;
+    const show = x > -30 && x < tape.clientWidth + 30;
+    m.el.style.display = show ? '' : 'none';
+    if (show) m.el.style.transform = `translateX(${x.toFixed(1)}px)`;
+  }
+}
+
 /* ---------- Wiring (once) ---------- */
 
 export function wireGame(): void {
   $('#openMap').addEventListener('click', () => setPanel('open'));
   $('#closeMap').addEventListener('click', () => setPanel(''));
   $('#restart').addEventListener('click', () => M.backToStart());
-  // The rose turns against the view, so its N always points north.
-  const rose = $('#compassRose');
-  M.onHeading(heading => rose.setAttribute('transform', `rotate(${-heading} 50 50)`));
+  M.onView(drawTape);
   $('#compass').addEventListener('click', () => M.faceNorth());
   guessBtn().addEventListener('click', () => {
     if (!handlers) return;
