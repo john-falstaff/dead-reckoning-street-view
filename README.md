@@ -58,7 +58,7 @@ MAPS_BROWSER_KEY=...   # needed for Street View locally
 
 ## Branches, CI and deploying
 
-`main` is what's live. Work happens on short-lived branches and goes in through a pull request. GitHub Actions (`.github/workflows/ci.yml`) runs the type check, the tests and a build on every pull request; `main` only accepts a merge once that `check` job has passed. Every push to `main` then runs `check` again, applies any new D1 migrations and deploys the Worker. The deploy uses the `CLOUDFLARE_API_TOKEN` repository secret, a token limited to Workers and D1 on the personal account.
+`main` is what's live. Work happens on short-lived branches and goes in through a pull request, which the owner merges after review. GitHub Actions (`.github/workflows/ci.yml`) runs the type check, the tests and a build on every pull request; `main` only accepts a merge once that `check` job has passed. Every push to `main` then runs `check` again, applies any new D1 migrations and deploys the Worker. The deploy uses the `CLOUDFLARE_API_TOKEN` repository secret, a token limited to Workers and D1 on the personal account.
 
 To deploy from this machine instead (for example, if Actions is down), run every Wrangler command through `./scripts/wrangler.sh`. It uses an API token for the personal Cloudflare account, stored in the system keyring, so it can't touch any other account this machine is logged in to. `wrangler.jsonc` also pins the account ID.
 
