@@ -5,12 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terms · Dead Reckoning</title>
 <style>
-body{margin:0;background:#0D1826;color:#E8EEF0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root{color-scheme:light;--paper:#F2EAD3;--ink:#1C2530}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#10151C;--ink:#EADFC6}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:640px;margin:0 auto;padding:28px 16px 48px}
 h1{font:800 40px/1 "Arial Narrow",Impact,sans-serif;text-transform:uppercase;margin:0 0 20px}
 h2{font-size:18px;margin:28px 0 6px}
-a{color:#E8EEF0}
+a{color:var(--ink)}
 </style>
+<script>
+// Light or dark, the same way as the game: the player's choice there, or else the device's setting.
+(function () {
+  var c = null;
+  try { c = localStorage.getItem('dr-theme'); } catch (e) {}
+  document.documentElement.dataset.theme = c === 'light' || c === 'dark' ? c : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+})();
+</script>
 </head>
 <body>
 <main>

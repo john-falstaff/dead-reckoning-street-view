@@ -1,12 +1,22 @@
-/* One visual world: night chart. Street View fills the screen; controls float over it. */
+/* One visual world: a navigator's chart. Pages are chart sheets; in play, Street View fills the screen and paper instruments float over it. */
+/* Light and dark are set on <html data-theme> by theme.ts (and by index.html before the first paint). */
 :root {
-  color-scheme: dark;
-  --paper: #0D1826; --card: #152538; --ink: #E8EEF0; --muted: #9BABB9; --line: #2B3F55;
-  --pin: #FF6B4A; --on-pin: #1D0A05; --good: #55C993;
+  color-scheme: light;
+  --paper: #F2EAD3; --card: #FAF5E6; --ink: #1C2530; --muted: #66624F; --line: #CDBF9C;
+  --pin: #B5136E; --on-pin: #FFF7EC; --good: #1E7A46; --halo: #F7F0DC; --veil: rgba(242, 234, 211, .93); --water: #CADFE8;
+  /* Other players in a live match. */
+  --p1: #1F6FBF; --p2: #7A45C8; --p3: #1E8A4C; --p4: #C9650F; --p5: #0E8C93; --p6: #8A5A2B; --p7: #5C6B12;
   --f-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
   --f-body: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --f-chart: "EB Garamond", Georgia, "Times New Roman", serif;
   --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #10151C; --card: #18202A; --ink: #EADFC6; --muted: #9A917C; --line: #364050;
+  --pin: #E8509C; --on-pin: #1F000D; --good: #5FD08F; --halo: #10151C; --veil: rgba(16, 21, 28, .92); --water: #0B1016;
+  --p1: #5AA9F0; --p2: #B38BFF; --p3: #5FD08F; --p4: #FFA24A; --p5: #4FD0D6; --p6: #D2A06A; --p7: #C3D45A;
 }
 * { box-sizing: border-box }
 html, body { height: 100%; margin: 0 }
@@ -16,33 +26,60 @@ h1, h2 { font-family: var(--f-display); font-weight: 800; text-transform: upperc
 p { margin: 0 }
 a { color: var(--ink) }
 [hidden] { display: none !important }
-:focus-visible { outline: 3px solid var(--good); outline-offset: 2px }
+:focus-visible { outline: 3px solid var(--pin); outline-offset: 2px }
 .mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums }
 .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
-.btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 10px 18px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--card); font: 700 18px/1 var(--f-display); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; text-decoration: none; text-align: center }
+.btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 10px 18px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--card); font: 700 18px/1 var(--f-display); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; text-decoration: none; text-align: center }
 .btn.primary { background: var(--pin); border-color: var(--pin); color: var(--on-pin) }
 .btn:disabled { opacity: .55; cursor: default }
-.btn small { font: 400 13px/1.2 var(--f-body); letter-spacing: 0; text-transform: none; opacity: .85 }
+.btn small { font: 400 13px/1.2 var(--f-body); letter-spacing: 0; text-transform: none; opacity: .9 }
 .big-btn { min-height: 64px; width: 100% }
 .linkish { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; color: var(--ink) }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 
+/* The graduated border of a chart. It rules off sections, and counts the rounds: played, playing, to come. */
+.scale { display: flex; height: 7px; border: 1.25px solid var(--ink) }
+.scale i { flex: 1; border-left: 1.25px solid var(--ink) }
+.scale i:first-child { border-left: 0 }
+.scale i.on { background: var(--ink) }
+.scale i.now { background: var(--pin) }
+.scale.rule i:nth-child(odd) { background: var(--ink) }
+
+/* Plotting marks: a half-circle for where you reckon you are (a guess), a full circle for the fix (the real place). */
+.mark { display: block; overflow: visible }
+.mark .bk { fill: var(--halo); opacity: .88 }
+.mark .h { stroke: var(--halo); fill: none }
+.mark .s { stroke: currentColor; fill: none }
+.mark .d { fill: currentColor; stroke: var(--halo) }
+.onmap { position: absolute; pointer-events: none }
+.onmap .mark { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%) }
+.onmap span { position: absolute; left: 17px; top: -9px; white-space: nowrap; font: 600 12px/1 var(--f-body); color: var(--ink); background: var(--halo); border: 1px solid var(--ink); padding: 3px 5px; border-radius: 2px }
+/* The distance, written along the pencil line. */
+.leg { position: absolute; pointer-events: none; font: 500 13px/1 var(--f-mono); color: var(--ink); white-space: nowrap; text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo), 0 0 3px var(--halo), 0 0 3px var(--halo) }
+
 .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 28px/1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; color: var(--muted) }
 
-.page { max-width: 640px; margin: 0 auto; padding: calc(20px + var(--safe-top)) 16px calc(40px + var(--safe-bottom)); display: flex; flex-direction: column; gap: 20px }
-.page h1 { font-size: clamp(40px, 12vw, 80px) }
+/* A page is a chart sheet: a double border, and paper grain in the light theme. */
+.page { position: relative; max-width: 640px; min-height: calc(100dvh - 18px - var(--safe-top) - var(--safe-bottom)); margin: calc(9px + var(--safe-top)) auto calc(9px + var(--safe-bottom)); padding: 18px 16px 22px; border: 1.5px solid var(--ink); display: flex; flex-direction: column; gap: 20px; overflow: hidden }
+@media (max-width: 658px) { .page { margin-left: 9px; margin-right: 9px } }
+.page::before { content: ""; position: absolute; inset: 3px; border: .75px solid var(--ink); pointer-events: none }
+.page::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .09; mix-blend-mode: multiply; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>") }
+:root[data-theme="dark"] .page::after { display: none }
+.page > * { position: relative; z-index: 1 }
+.page h1 { font-size: clamp(40px, 12vw, 72px) }
 .page h1 span { display: block; color: var(--pin) }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px }
-.brand { font: 800 20px/1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; text-decoration: none }
-.menu { display: flex; gap: 14px; font-size: 15px; align-items: center }
+.brand { display: flex; align-items: center; gap: 8px; font: 800 20px/1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; text-decoration: none; white-space: nowrap }
+.lockup { display: block; overflow: visible; flex: none }
+.menu { display: flex; gap: 12px; font-size: 14.5px; align-items: center; white-space: nowrap }
 .hello { color: var(--muted) }
 .stack { display: flex; flex-direction: column; gap: 10px }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px }
+.card { background: var(--card); border: 1px solid var(--ink); border-radius: 3px; padding: 12px; display: flex; flex-direction: column; gap: 8px }
 .resume { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-decoration: none }
 .resume b { font: 700 18px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .03em }
 .field { display: flex; flex-direction: column; gap: 6px }
-.field label { font-weight: 600 }
-.field input, .field select, .inline input { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-family: var(--f-mono); font-size: 15px; width: 100% }
+.field label, .field .label { font-weight: 600 }
+.field input, .field select, .inline input { padding: 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--card); font-family: var(--f-mono); font-size: 15px; width: 100% }
 .field select { font-family: var(--f-body); font-size: 16px }
 .field small { color: var(--muted); font-size: 13px }
 .choose { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
@@ -51,68 +88,91 @@ a { color: var(--ink) }
 .inline input { flex: 1; min-width: 0 }
 .err { border-left: 3px solid var(--pin); padding: 2px 0 2px 10px; font-size: 14px }
 .note { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; font-size: 14px; color: var(--muted) }
+/* Light or dark: three joined buttons. */
+.seg { display: flex; border: 1px solid var(--ink); border-radius: 3px; overflow: hidden; background: var(--card) }
+.seg button { flex: 1; min-height: 42px; border: 0; border-left: 1px solid var(--ink); background: none; font: 700 15px/1 var(--f-display); letter-spacing: .05em; text-transform: uppercase; cursor: pointer }
+.seg button:first-child { border-left: 0 }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper) }
+.seg button:focus-visible { outline-offset: -4px }
+.foot { margin-top: auto; display: flex; flex-direction: column; gap: 20px }
+.small-print { font: italic 500 16px/1.2 var(--f-chart); color: var(--muted) }
+.rose { position: absolute !important; z-index: 0 !important; right: -92px; bottom: -92px; width: 300px; height: 300px; background: var(--ink); opacity: .16; pointer-events: none; -webkit-mask: url(/rose.svg) center / contain no-repeat; mask: url(/rose.svg) center / contain no-repeat }
 
 .players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
-.players li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none }
-.dot.on { background: var(--good) }
-.swatch { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; flex: none; display: inline-block; vertical-align: -2px }
+.players li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card); border: 1px solid var(--ink); border-radius: 3px }
+.dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none }
+.dot.on { background: var(--good); border-color: var(--good) }
+.swatch { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--halo); outline: 1px solid var(--ink); flex: none; display: inline-block; vertical-align: -2px }
 
 #game { position: fixed; inset: 0; background: #000 }
 #panoWrap { position: absolute; inset: 0; z-index: 0; isolation: isolate }
 #pano { width: 100%; height: 100% }
-.hud { position: absolute; z-index: 2; left: 10px; top: calc(10px + var(--safe-top)); display: flex; gap: 14px; align-items: baseline; padding: 8px 12px; border-radius: 8px; background: rgba(13, 24, 38, .86) }
+.hud { position: absolute; z-index: 2; left: 10px; top: calc(10px + var(--safe-top)); display: flex; flex-direction: column; gap: 7px; padding: 8px 12px 9px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--veil) }
+.hud-row { display: flex; gap: 14px; align-items: baseline }
 .hud b { font: 800 24px/1 var(--f-display); font-variant-numeric: tabular-nums }
-.hud .time { min-width: 44px; text-align: right; padding-left: 12px; border-left: 1px solid var(--line) }
+.hud .time { min-width: 44px; text-align: right; padding-left: 12px; border-left: 1px solid var(--ink) }
 .hud .time.low { color: var(--pin) }
-.chips { position: absolute; z-index: 2; left: 10px; top: calc(108px + var(--safe-top)); margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px) }
-.chips li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(13, 24, 38, .86); font-size: 13px }
+.chips { position: absolute; z-index: 2; left: 10px; top: calc(124px + var(--safe-top)); margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px) }
+.chips li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--ink); border-radius: 3px; background: var(--veil); font-size: 13px }
 .chips li.locked { color: var(--good) }
 .chips li.away { opacity: .6 }
-.banner { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); top: calc(146px + var(--safe-top)); padding: 8px 14px; border-radius: 8px; background: var(--pin); color: var(--on-pin); font: 700 17px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap }
-.toast { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(90px + var(--safe-bottom)); padding: 10px 14px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); font-size: 14px; max-width: calc(100% - 32px); text-align: center }
+.banner { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); top: calc(162px + var(--safe-top)); padding: 8px 14px; border-radius: 3px; background: var(--pin); color: var(--on-pin); font: 700 17px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap }
+.toast { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(90px + var(--safe-bottom)); padding: 10px 14px; border-radius: 3px; background: var(--card); border: 1px solid var(--ink); font-size: 14px; max-width: calc(100% - 32px); text-align: center }
 .float { position: absolute; z-index: 2; right: 10px }
-#restart { top: calc(10px + var(--safe-top)); min-height: 40px; font-size: 15px; padding: 8px 12px }
+#restart { top: calc(10px + var(--safe-top)); min-height: 40px; font-size: 15px; padding: 8px 12px; background: var(--veil) }
 /* Compass strip: marks are placed by game.ts with the same perspective as Street View. */
-.tape { position: absolute; z-index: 2; left: 10px; right: 10px; top: calc(62px + var(--safe-top)); height: 38px; padding: 0; border: 0; border-radius: 10px; background: rgba(13, 24, 38, .8); overflow: hidden; cursor: pointer; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent) }
+.tape { position: absolute; z-index: 2; left: 10px; right: 10px; top: calc(78px + var(--safe-top)); height: 38px; padding: 0; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--veil); overflow: hidden; cursor: pointer }
 .tape-marks { position: absolute; inset: 0 }
-.tape-marks i { position: absolute; bottom: 0; left: 0; width: 1.5px; height: 8px; margin-left: -.75px; background: var(--muted); opacity: .7 }
+.tape-marks i { position: absolute; bottom: 0; left: 0; width: 1.5px; height: 8px; margin-left: -.75px; background: var(--ink); opacity: .55 }
 .tape-marks i.major { height: 13px; opacity: 1 }
-.tape-marks b { position: absolute; top: 8px; left: 0; width: 40px; margin-left: -20px; text-align: center; font: 700 15px/1 var(--f-display); letter-spacing: .04em; color: var(--ink) }
-.tape-marks b.n { color: var(--pin); font-size: 17px; top: 7px }
-.tape-marks b.mid { font-size: 13px; top: 9px }
-.tape-marks b.deg { font: 500 10px/1 var(--f-mono); color: var(--muted); top: 11px }
+.tape-marks b { position: absolute; top: 7px; left: 0; width: 40px; margin-left: -20px; text-align: center; font: 700 15px/1 var(--f-display); letter-spacing: .04em; color: var(--ink) }
+.tape-marks b.n { color: var(--pin); font-size: 17px; top: 6px }
+.tape-marks b.mid { font-size: 13px; top: 8px }
+.tape-marks b.deg { font: 500 10px/1 var(--f-mono); color: var(--muted); top: 10px }
 /* The centre: a pointer at the top and a notch at the bottom, leaving the label between them readable. */
 .tape-centre { position: absolute; left: 50%; bottom: 0; width: 2px; height: 15px; margin-left: -1px; background: var(--pin) }
-.tape-centre::before { content: ""; position: absolute; top: -23px; left: -5px; border: 6px solid transparent; border-top-color: var(--pin); border-bottom: 0 }
+.tape-centre::before { content: ""; position: absolute; top: -22px; left: -5px; border: 6px solid transparent; border-top-color: var(--pin); border-bottom: 0 }
 #openMap { bottom: calc(26px + var(--safe-bottom)) }
 #loading { position: absolute; z-index: 5; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--paper); font: 800 28px/1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; padding: 24px; text-align: center }
-.panel { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 64%; display: none; flex-direction: column; background: var(--card); border-top: 1px solid var(--line); padding-bottom: var(--safe-bottom) }
+.panel { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 64%; display: none; flex-direction: column; background: var(--paper); border-top: 1.5px solid var(--ink); padding-bottom: var(--safe-bottom) }
 .panel.open, .panel.reveal { display: flex }
-.panel.reveal { height: 100%; padding-top: var(--safe-top) }
-#gmap { flex: 1; min-height: 0; background: #9cc0f9; position: relative; z-index: 0; isolation: isolate }
+.panel.reveal { height: 100%; padding-top: var(--safe-top); border-top: 0 }
+#gmap { flex: 1; min-height: 0; background: var(--water); position: relative; z-index: 0; isolation: isolate; border-bottom: 1.5px solid var(--ink) }
+.panel.reveal #gmap { border-top: 1.5px solid var(--ink) }
 .panelbar { display: flex; gap: 8px; padding: 8px 10px 12px }
 .panelbar .primary { flex: 1 }
-#result { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 8px }
-#result h2 { font-size: 28px }
-.rs { display: flex; gap: 20px; flex-wrap: wrap }
-.rs div { display: flex; flex-direction: column; gap: 2px }
-.rs b { font: 800 28px/1 var(--f-display); font-variant-numeric: tabular-nums }
-.rs b.pts { color: var(--good) }
+#result { padding: 16px 14px 14px; display: flex; flex-direction: column; gap: 10px }
+/* Place names are set like the lettering on a chart. */
+.place { font: italic 500 30px/1.02 var(--f-chart); text-transform: none; letter-spacing: .005em }
+.rs { display: flex; gap: 12px 26px; flex-wrap: wrap; align-items: flex-end }
+.rs div { display: flex; flex-direction: column; gap: 4px }
+.rs b { font: 800 30px/1 var(--f-display); font-variant-numeric: tabular-nums }
 .rs .who { display: flex; align-items: center; gap: 6px }
+/* Points for a round, stamped like an entry in the log. */
+.stamp { align-self: flex-start; border: 2.5px solid var(--pin); color: var(--pin); padding: 3px 10px 4px; border-radius: 3px; transform: rotate(-4deg); letter-spacing: .03em }
 @media (min-width: 820px) {
-  .panel.open { left: auto; right: 12px; bottom: 12px; width: 560px; height: 470px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; padding-bottom: 0 }
+  .panel.open { left: auto; right: 12px; bottom: 12px; width: 560px; height: 470px; border: 1.5px solid var(--ink); border-radius: 3px; overflow: hidden; padding-bottom: 0 }
 }
 
 table { border-collapse: collapse; width: 100%; font-size: 14px }
-th, td { text-align: left; padding: 9px 10px 9px 0; border-top: 1px solid var(--line); vertical-align: top }
-th { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; border-top: 0 }
-.num { text-align: right; padding-right: 0; padding-left: 14px; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap }
-.big { font: 800 64px/1 var(--f-display); font-variant-numeric: tabular-nums }
+th, td { text-align: left; padding: 8px 10px 8px 0; border-top: 1px solid var(--ink); vertical-align: baseline }
+th { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; border-top: 0; padding-bottom: 5px }
+tbody tr:last-child td { border-bottom: 1px solid var(--ink) }
+td.pl { font: italic 500 18px/1.15 var(--f-chart) }
+td.pl span { font: 500 12px/1 var(--f-mono); color: var(--muted); margin-right: 6px }
+.num { text-align: right; padding-right: 0; padding-left: 12px; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap }
+.total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px }
+.total b { font: 800 68px/.9 var(--f-display); font-variant-numeric: tabular-nums }
+.total span { font: 500 16px/1 var(--f-mono); color: var(--muted) }
+/* Where you missed: the real place at the centre, each guess at its bearing. */
+.missed { display: grid; grid-template-columns: 168px 1fr; gap: 14px; align-items: center }
+#smPlot > svg { display: block; width: 168px; height: 168px; color: var(--ink) }
+.missed p { font-size: 13.5px; color: var(--muted) }
+.missed p b { display: block; color: var(--ink); font: 700 17px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 5px }
 .row { display: flex; gap: 10px; flex-wrap: wrap }
 .row .btn { flex: 1 1 150px }
-#shareText { width: 100%; min-height: 130px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: 14px/1.4 var(--f-mono) }
+#shareText { width: 100%; min-height: 130px; padding: 10px; border: 1px solid var(--ink); border-radius: 3px; background: var(--card); color: var(--ink); font: 14px/1.4 var(--f-mono) }
 .hist { display: flex; flex-direction: column; gap: 8px }
-.hist a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; text-decoration: none }
+.hist a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--ink); border-radius: 3px; text-decoration: none }
 .hist .vs { color: var(--muted); font-size: 14px }
 .win { color: var(--good) }

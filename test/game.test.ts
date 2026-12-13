@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPS, haversineKm, scoreFor } from '../src/shared/game';
+import { MAPS, bearingDeg, haversineKm, missArrow, resultMark, scoreFor } from '../src/shared/game';
 
 describe('scoring', () => {
   it('measures distance on the sphere', () => {
@@ -38,5 +38,34 @@ describe('scoring', () => {
     expect(scoreFor(1525, world, 1)).toBe(Math.round(5000 / Math.E));
     expect(scoreFor(2, isles, 1)).toBe(5000);
     expect(scoreFor(25, world, 2)).toBe(scoreFor(25, world));
+  });
+});
+
+describe('which way a guess missed', () => {
+  const london: [number, number] = [51.5074, -0.1278];
+
+  it('gives the compass bearing from one place to another', () => {
+    expect(bearingDeg([0, 0], [10, 0])).toBeCloseTo(0);
+    expect(bearingDeg([0, 0], [0, 10])).toBeCloseTo(90);
+    expect(bearingDeg([0, 0], [-10, 0])).toBeCloseTo(180);
+    expect(bearingDeg([0, 0], [0, -10])).toBeCloseTo(270);
+    expect(bearingDeg([0, 179], [0, -179])).toBeCloseTo(90);
+  });
+
+  it('points from the real place towards the guess', () => {
+    expect(missArrow(london, [53.41, -2.98])).toBe('↖'); // Liverpool
+    expect(missArrow(london, [48.8566, 2.3522])).toBe('↘'); // Paris
+    expect(missArrow(london, [51.48, -3.18])).toBe('←'); // Cardiff
+    expect(missArrow(london, [52.2, 0.12])).toBe('↑'); // Cambridge
+  });
+
+  it('marks a round for sharing', () => {
+    const paris: [number, number] = [48.8566, 2.3522];
+    expect(resultMark({ points: 3200, timedOut: false, pin: paris, answer: london })).toBe('🟢↘');
+    expect(resultMark({ points: 2000, timedOut: true, pin: paris, answer: london })).toBe('🟡↘');
+    expect(resultMark({ points: 700, timedOut: false, pin: paris, answer: london })).toBe('🟠↘');
+    expect(resultMark({ points: 20, timedOut: false, pin: paris, answer: london })).toBe('🔴↘');
+    expect(resultMark({ points: 4800, timedOut: false, pin: london, answer: london })).toBe('🎯');
+    expect(resultMark({ points: 0, timedOut: true, pin: null, answer: london })).toBe('⏱️');
   });
 });
