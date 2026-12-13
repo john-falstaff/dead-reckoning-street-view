@@ -19,11 +19,18 @@ Working on the code? Start with [AGENTS.md](AGENTS.md): the workflow, CI, secret
 | `src/worker/live.ts` | `LiveMatch`, a Durable Object per live match: WebSockets and the round clock |
 | `src/worker/live-machine.ts` | The rules of a live match, as plain functions (tested in `test/`) |
 | `src/client/` | The browser app: no framework, Google Maps JavaScript API |
+| `src/client/theme.ts` | Light or dark: follows the device unless the player picks one on the home screen |
 | `src/shared/game.ts` | Rules, scoring and the API's types, shared by both sides |
 | `migrations/` | D1 schema, plus the prototype's 148 towns as a starter pool |
 | `scripts/locations/` | Builds the large pool of places from Street View metadata |
 
 The server picks every match's places and holds every round's deadline, and the scoring happens on the server too. A reload or an accidental back-swipe doesn't lose a game, and the clock keeps running while you're away. The page also adds a history entry, so one stray back-swipe stays in the game.
+
+## The look
+
+The game is drawn as a navigator's chart. The guessing map is Google's map recoloured like a printed chart, with every road and name kept, because players match them against what they see in the street. A guess is plotted as a half-circle, the chart symbol for a dead-reckoning position, and the real place as a full circle, the symbol for a fix. The black-and-white graduated border of a chart counts the rounds.
+
+Light and dark follow the device's setting. A player can pin one or the other on the home screen; the choice is kept in that browser.
 
 ## Scoring
 

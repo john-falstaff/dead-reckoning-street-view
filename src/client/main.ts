@@ -6,6 +6,7 @@ import { runLive, stopLive } from './live';
 import { onMapsAuthFailure } from './maps';
 import { renderHistory, renderHome, renderMatch, renderSignin } from './screens';
 import { runSolo, stopSolo } from './solo';
+import { setThemeChoice, themeChoice, type ThemeChoice } from './theme';
 import { fatal } from './ui';
 
 let me: MeResponse | null = null;
@@ -68,6 +69,23 @@ document.addEventListener('click', e => {
   nav(a.getAttribute('href') || '/');
 });
 
+/** Light or dark: the three buttons on the home screen. */
+function wireTheme(): void {
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]')];
+  const showChoice = () => {
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.themeChoice === themeChoice()));
+  };
+  for (const b of buttons) {
+    b.addEventListener('click', () => {
+      setThemeChoice(b.dataset.themeChoice as ThemeChoice);
+      showChoice();
+    });
+  }
+  window.addEventListener('storage', showChoice); // changed in another tab
+  showChoice();
+}
+
 onMapsAuthFailure(msg => fatal(msg));
+wireTheme();
 G.wireGame();
 void render();

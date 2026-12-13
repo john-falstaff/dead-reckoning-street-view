@@ -4,7 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="theme-color" content="#0D1826">
+<meta name="theme-color" content="#F2EAD3">
+<script>
+// Light or dark before the first paint: the player's choice, or else the device's setting. theme.ts takes over from here.
+(function () {
+  var c = null;
+  try { c = localStorage.getItem('dr-theme'); } catch (e) {}
+  var t = c === 'light' || c === 'dark' ? c : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+  if (t === 'dark') document.querySelector('meta[name="theme-color"]').content = '#10151C';
+})();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,7 +25,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@700;800&family=EB+Garamond:ital,wght@1,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -23,6 +33,7 @@
 
 <!-- Signed out -->
 <main id="signin" class="page" hidden>
+  <div class="scale rule" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <h1>Dead Reckoning <span>Street View</span></h1>
   <p>You are dropped somewhere in Google Street View. Look around, move along the road, then pin where you think you are on the map. Five rounds, three minutes each, up to 5,000 points a round. Play today's match, challenge someone to beat your score, or play them live.</p>
   <p class="err" id="signinMsg" hidden></p>
@@ -37,13 +48,14 @@
 <!-- Home -->
 <main id="home" class="page" hidden>
   <header class="top">
-    <div class="brand">Dead Reckoning</div>
+    <div class="brand"><svg class="lockup" width="37" height="20" viewBox="0 0 44 24" aria-hidden="true"><path d="M9 15 34 10" stroke="var(--ink)" stroke-width="1.6"/><g transform="translate(9 15)"><path d="M-7 0A7 7 0 0 1 7 0Z" fill="var(--paper)"/><path d="M-7 0A7 7 0 0 1 7 0" fill="none" stroke="var(--pin)" stroke-width="2.6" stroke-linecap="round"/><circle r="2.3" fill="var(--pin)"/></g><g transform="translate(34 10)"><circle r="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.6"/><circle r="2.3" fill="var(--ink)"/></g></svg>Dead Reckoning</div>
     <nav class="menu">
       <a href="/history" data-link>History</a>
       <button type="button" id="inviteBtn" class="linkish" hidden>Invite</button>
       <button type="button" id="signoutBtn" class="linkish">Sign out</button>
     </nav>
   </header>
+  <div class="scale rule" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="hello" id="hello"></p>
   <p class="note" id="homeMsg" hidden></p>
   <div id="inviteBox" class="card" hidden>
@@ -71,6 +83,18 @@
     <label for="joinCode">Got a code?</label>
     <div class="inline"><input id="joinCode" maxlength="24" autocomplete="off" spellcheck="false" placeholder="ABC123"><button class="btn" type="submit">Open</button></div>
   </form>
+  <div class="foot">
+    <div class="field">
+      <span class="label" id="themeLabel">Light or dark</span>
+      <div class="seg" id="themeSeg" role="group" aria-labelledby="themeLabel">
+        <button type="button" data-theme-choice="auto">Same as device</button>
+        <button type="button" data-theme-choice="light">Light</button>
+        <button type="button" data-theme-choice="dark">Dark</button>
+      </div>
+    </div>
+    <p class="small-print">Not to be used for navigation.</p>
+  </div>
+  <div class="rose" aria-hidden="true"></div>
 </main>
 
 <!-- A challenge or daily match: start it, or see the standings -->
@@ -99,9 +123,12 @@
 <section id="game" hidden>
   <div id="panoWrap"><div id="pano"></div></div>
   <div class="hud">
-    <span class="eyebrow" id="hudRound">Round 1 of 5</span>
-    <b id="hudScore">0</b>
-    <b class="time" id="hudTime" aria-label="Time left">3:00</b>
+    <div class="hud-row">
+      <span class="eyebrow" id="hudRound">Round 1 of 5</span>
+      <b id="hudScore">0</b>
+      <b class="time" id="hudTime" aria-label="Time left">3:00</b>
+    </div>
+    <div class="scale" id="hudScale" aria-hidden="true"></div>
   </div>
   <ul class="chips" id="chips" hidden></ul>
   <p class="banner" id="banner" hidden></p>
@@ -113,8 +140,9 @@
   <button class="btn primary float" id="openMap" type="button">Open map to guess</button>
   <div class="panel" id="panel">
     <div id="result" hidden>
-      <div><span class="eyebrow" id="rsTitle"></span><h2 id="rsPlace"></h2></div>
+      <div><span class="eyebrow" id="rsTitle"></span><h2 class="place" id="rsPlace"></h2></div>
       <div class="rs" id="rsStats"></div>
+      <div class="scale" id="rsScale" aria-hidden="true"></div>
       <p class="eyebrow" id="rsWait" hidden></p>
     </div>
     <div id="gmap"></div>
@@ -131,8 +159,13 @@
 <main id="summary" class="page" hidden>
   <header class="top"><a href="/" data-link class="brand">‹ Dead Reckoning</a></header>
   <div><p class="eyebrow mono" id="smCode"></p><h1 id="smTitle">Final score</h1></div>
-  <p class="big" id="smTotal"></p>
+  <p class="total" id="smTotal"></p>
+  <div class="scale rule" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div id="smTable"></div>
+  <div class="missed" id="smMissed" hidden>
+    <div id="smPlot"></div>
+    <p><b>Where you missed</b>Each mark is one round: which way you were off, and how many points it cost. The centre is a perfect guess; the rings are 3,000, 1,500 and 500 points.</p>
+  </div>
   <div id="smOthers"></div>
   <div class="field" id="smShareBox"><label for="shareText">Send this to compare</label><textarea id="shareText" readonly></textarea></div>
   <div class="row"><button class="btn" id="copyBtn" type="button">Share result</button><a class="btn primary" href="/" data-link>Home</a></div>

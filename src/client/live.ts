@@ -4,7 +4,7 @@ import type { LiveServerMessage, LiveState, LiveClientMessage, LivePlayer } from
 import { serverNow, syncClock } from './api';
 import * as G from './game';
 import * as M from './maps';
-import { $, clock, fatal, fmt, h, km, shareOrCopy, show } from './ui';
+import { $, clock, fatal, fmt, h, km, shareOrCopy, show, showTotal } from './ui';
 
 let code = '';
 let meId = '';
@@ -152,7 +152,7 @@ function render(s: LiveState): void {
     });
   }
   const me = s.players.find(p => p.id === meId);
-  G.setHud(`Round ${s.round} of ${s.rounds}`, fmt(me?.total ?? 0));
+  G.setHud(`Round ${s.round} of ${s.rounds}`, fmt(me?.total ?? 0), s.rounds, s.phase === 'reveal' ? s.round : s.round - 1, s.phase === 'round');
   G.setChips(
     s.players.map(p => ({
       name: p.id === meId ? 'You' : p.name,
@@ -286,7 +286,8 @@ function renderDone(s: LiveState): void {
   const won = ranked[0]?.id === meId && (ranked.length < 2 || ranked[0].total > ranked[1].total);
   $('#smCode').textContent = `Live · ${s.mapName} · ${s.code}`;
   $('#smTitle').textContent = won ? 'You won' : ranked[0] && ranked.length > 1 && ranked[0].total === ranked[1].total ? 'A draw' : `${ranked[0]?.name} won`;
-  $('#smTotal').textContent = `${fmt(me?.total ?? 0)} / ${fmt(s.rounds * 5000)}`;
+  showTotal(me?.total ?? 0, s.rounds * 5000);
+  $('#smMissed').hidden = true;
   const rounds = s.history;
   $('#smTable').replaceChildren(
     h(
@@ -301,7 +302,7 @@ function renderDone(s: LiveState): void {
           return h(
             'tr',
             {},
-            h('td', {}, `${r.round}. ${r.place}`),
+            h('td', { class: 'pl' }, h('span', {}, String(r.round)), r.place),
             ...ranked.map(p => {
               const e = r.entries.find(x => x.playerId === p.id);
               return h('td', { class: 'num' + (e && e.points === best && best > 0 ? ' win' : '') }, e ? fmt(e.points) : '–');
