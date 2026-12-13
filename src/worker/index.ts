@@ -4,6 +4,7 @@ import { HttpError, assertSameOrigin, isFiniteLatLng, json, normLng, readJson } 
 import {
   activePlays,
   createMatch,
+  dailyCard,
   dailyMatch,
   history,
   lockGuess,
@@ -91,6 +92,8 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
   if (path === '/api/invites' && method === 'POST') return createInvite(url, env, player);
 
   if (path === '/api/history' && method === 'GET') return json(await history(env, player));
+
+  if (path === '/api/daily' && method === 'GET') return json(await dailyCard(env, player));
 
   if (path === '/api/daily' && method === 'POST') {
     const { map, pool } = await readJson<{ map?: string; pool?: string }>(request);

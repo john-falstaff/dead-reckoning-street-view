@@ -71,9 +71,22 @@ a { color: var(--ink) }
 .brand { display: flex; align-items: center; gap: 8px; font: 800 20px/1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; text-decoration: none; white-space: nowrap }
 .lockup { display: block; overflow: visible; flex: none }
 .menu { display: flex; gap: 12px; font-size: 14.5px; align-items: center; white-space: nowrap }
-.hello { color: var(--muted) }
 .stack { display: flex; flex-direction: column; gap: 10px }
 .card { background: var(--card); border: 1px solid var(--ink); border-radius: 3px; padding: 12px; display: flex; flex-direction: column; gap: 8px }
+/* Today's match, on the home screen. */
+.daily { border-width: 1.5px; padding: 14px; gap: 12px }
+.daily h2 { font-size: 30px }
+.who { list-style: none; margin: 0; padding: 0; font-size: 15px }
+.who li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line) }
+.who li:last-child { border-bottom: 1px solid var(--line) }
+.who li.me { font-weight: 600 }
+.who li span:last-child { font: 500 14px/1.2 var(--f-mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap }
+.who li.me span:last-child, .who li.done span:last-child { color: var(--ink) }
+.dy-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.dy-stats div { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.dy-stats b { font: 800 24px/1 var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap }
+.dy-stats small { font-size: 12.5px; line-height: 1.25; color: var(--muted); overflow-wrap: anywhere }
+#otherDaily { align-self: flex-start; font-size: 15px; padding: 6px 0 }
 .resume { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-decoration: none }
 .resume b { font: 700 18px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .03em }
 .field { display: flex; flex-direction: column; gap: 6px }

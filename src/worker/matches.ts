@@ -9,12 +9,15 @@ import {
   poolById,
   ROUNDS,
   ROUND_SECONDS,
+  dayBefore,
   haversineKm,
   mapById,
   SCORING,
   scoreFor,
+  streakDays,
   todayUtc,
   type ActivePlay,
+  type DailyCard,
   type HistoryItem,
   type LatLng,
   type MapDef,
@@ -241,6 +244,102 @@ export async function dailyMatch(env: Env, mapId: string, pool: PoolId): Promise
   if (existing) return existing;
   const code = [day, map.id === 'world' ? '' : map.id, pool === 'anywhere' ? '' : pool].filter(Boolean).join('-').toUpperCase();
   return createMatch(env, 'daily', map.id, pool, null, { id, code });
+}
+
+/** The daily match most players have started on a day, whichever map and pool it is on. Earliest started wins a tie. */
+function busiestDaily(env: Env, day: string): Promise<MatchRow | null> {
+  // Daily ids are `daily:<day>:<map>…`, and ';' is the character after ':', so this range is every daily of that day.
+  return env.DB.prepare(
+    `SELECT m.* FROM matches m JOIN plays pl ON pl.match_id = m.id
+      WHERE m.id >= ? AND m.id < ?
+      GROUP BY m.id ORDER BY count(pl.id) DESC, min(pl.started_at) LIMIT 1`,
+  )
+    .bind(`daily:${day}:`, `daily:${day};`)
+    .first<MatchRow>();
+}
+
+/**
+ * Today's match for the home screen. There is a daily for every map and pool, so friends could each play a different one.
+ * The card therefore shows the one most players have started today; before anyone has, the map and pool of the last daily anyone played.
+ */
+export async function dailyCard(env: Env, player: Player): Promise<DailyCard> {
+  const now = Date.now();
+  const day = todayUtc(now);
+  const match = await busiestDaily(env, day);
+  let map = match?.map ?? 'world';
+  let pool: PoolId = match?.pool ?? 'anywhere';
+  if (!match) {
+    const last = await env.DB.prepare(
+      `SELECT m.map, m.pool FROM plays pl JOIN matches m ON m.id = pl.match_id WHERE m.kind = 'daily' ORDER BY pl.started_at DESC LIMIT 1`,
+    ).first<{ map: string; pool: string }>();
+    if (last && mapById(last.map)) {
+      map = last.map;
+      pool = poolById(last.pool).id;
+    }
+  }
+
+  let mine: DailyCard['mine'] = null;
+  let players: DailyCard['players'] = [];
+  if (match) {
+    const { results } = await env.DB.prepare(
+      `SELECT pl.id, pl.player_id, p.name, pl.total, pl.finished_at FROM plays pl JOIN players p ON p.id = pl.player_id
+        WHERE pl.match_id = ? ORDER BY pl.started_at`,
+    )
+      .bind(match.id)
+      .all<{ id: string; player_id: string; name: string; total: number; finished_at: number | null }>();
+    const me = results.find(r => r.player_id === player.id);
+    if (me) {
+      const done = await env.DB.prepare('SELECT count(*) AS n FROM play_rounds WHERE play_id = ? AND locked_at IS NOT NULL').bind(me.id).first<{ n: number }>();
+      mine = { playId: me.id, roundsDone: done?.n ?? 0, finished: me.finished_at != null, total: me.total };
+    }
+    const showScores = !!mine?.finished;
+    players = results.map(r => ({
+      name: r.name,
+      me: r.player_id === player.id,
+      finished: r.finished_at != null,
+      total: showScores && r.finished_at != null ? r.total : null,
+    }));
+    // Once you can see scores: best first, with anyone still playing at the end.
+    if (showScores) players.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+  }
+
+  // A day counts towards the streak if the daily was started on its own day and finished.
+  const { results: days } = await env.DB.prepare(
+    `SELECT DISTINCT substr(m.id, 7, 10) AS day FROM plays pl JOIN matches m ON m.id = pl.match_id
+      WHERE pl.player_id = ? AND m.kind = 'daily' AND pl.finished_at IS NOT NULL
+        AND date(pl.started_at / 1000, 'unixepoch') = substr(m.id, 7, 10)
+      ORDER BY day DESC LIMIT 400`,
+  )
+    .bind(player.id)
+    .all<{ day: string }>();
+
+  let yesterday: DailyCard['yesterday'] = null;
+  const before = await busiestDaily(env, dayBefore(day));
+  if (before) {
+    const { results } = await env.DB.prepare(
+      `SELECT pl.player_id, p.name, pl.total FROM plays pl JOIN players p ON p.id = pl.player_id
+        WHERE pl.match_id = ? AND pl.finished_at IS NOT NULL ORDER BY pl.total DESC`,
+    )
+      .bind(before.id)
+      .all<{ player_id: string; name: string; total: number }>();
+    const best = results.filter(r => r.total === results[0].total);
+    if (best.length) yesterday = { names: best.map(r => r.name), me: best.some(r => r.player_id === player.id), total: best[0].total };
+  }
+
+  return {
+    day,
+    map,
+    pool,
+    mapName: matchName(map, pool),
+    code: match?.code ?? null,
+    rounds: match?.rounds ?? ROUNDS,
+    mine,
+    players,
+    streak: streakDays(days.map(d => d.day), day),
+    yesterday,
+    nextAt: Date.parse(day + 'T00:00:00Z') + 86_400_000,
+    serverNow: now,
+  };
 }
 
 /* ---------- Plays (one player's run through a daily or challenge match) ---------- */

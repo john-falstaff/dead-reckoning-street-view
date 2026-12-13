@@ -56,13 +56,20 @@
     </nav>
   </header>
   <div class="scale rule" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <p class="hello" id="hello"></p>
   <p class="note" id="homeMsg" hidden></p>
   <div id="inviteBox" class="card" hidden>
     <p class="eyebrow">Invite link, works once, for 14 days</p>
     <div class="inline"><input id="inviteUrl" readonly><button class="btn" id="inviteCopy" type="button">Copy</button></div>
   </div>
+  <!-- Today's match: the front door. Filled in by screens.ts from /api/daily. -->
+  <section class="card daily" id="daily">
+    <div><p class="eyebrow mono" id="dyDate">Today's match</p><h2 id="dyName">Today's match</h2></div>
+    <ul class="who" id="dyWho" hidden></ul>
+    <button class="btn primary big-btn" id="dailyBtn" type="button">Play today's match <small>Same five places for everyone today</small></button>
+    <div class="dy-stats" id="dyStats" hidden></div>
+  </section>
   <section id="resume" class="stack" hidden></section>
+  <p class="eyebrow">Or play something else</p>
   <div class="choose">
     <div class="field">
       <label for="mapSel">Map</label>
@@ -75,9 +82,9 @@
   </div>
   <small class="note" id="mapNote"></small>
   <div class="stack">
-    <button class="btn primary big-btn" id="dailyBtn" type="button">Today's match <small>Same five places for everyone today</small></button>
     <button class="btn big-btn" id="liveBtn" type="button">Play live <small>Send a link, play the same places at the same time</small></button>
     <button class="btn big-btn" id="challengeBtn" type="button">Set a challenge <small>Play now, send a link, they try to beat you</small></button>
+    <button class="linkish" id="otherDaily" type="button" hidden></button>
   </div>
   <form class="field" id="joinForm">
     <label for="joinCode">Got a code?</label>
@@ -92,7 +99,7 @@
         <button type="button" data-theme-choice="dark">Dark</button>
       </div>
     </div>
-    <p class="small-print">Not to be used for navigation.</p>
+    <p class="small-print"><span id="hello"></span> Not to be used for navigation.</p>
   </div>
   <div class="rose" aria-hidden="true"></div>
 </main>
