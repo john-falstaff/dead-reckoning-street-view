@@ -36,7 +36,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: production
-      url: https://dead-reckoning.jnelsey.workers.dev
+      url: https://deadreckoning.earth
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 33a06238a5449ceafbec5f2bb1db8f11

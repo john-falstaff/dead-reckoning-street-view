@@ -92,3 +92,20 @@ describe('the daily streak', () => {
     expect(streakDays([], '2026-12-13')).toBe(0);
   });
 });
+
+import { canonicalRedirect } from '../src/worker/http';
+
+describe('forwarding to the main address', () => {
+  const host = 'deadreckoning.earth';
+  it('leaves the main address and localhost alone', () => {
+    expect(canonicalRedirect(new URL('https://deadreckoning.earth/m/ABC'), 'GET', host)).toBeNull();
+    expect(canonicalRedirect(new URL('http://localhost:5173/'), 'GET', host)).toBeNull();
+    expect(canonicalRedirect(new URL('https://x.workers.dev/'), 'GET', '')).toBeNull();
+  });
+  it('forwards other addresses, keeping the path and query', () => {
+    const r = canonicalRedirect(new URL('https://dead-reckoning.jnelsey.workers.dev/m/ABC?x=1'), 'GET', host)!;
+    expect(r.status).toBe(301);
+    expect(r.headers.get('location')).toBe('https://deadreckoning.earth/m/ABC?x=1');
+    expect(canonicalRedirect(new URL('https://www.deadreckoning.earth/'), 'POST', host)!.status).toBe(308);
+  });
+});

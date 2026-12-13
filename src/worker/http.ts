@@ -16,6 +16,15 @@ export const redirect = (location: string, headers: Record<string, string | stri
   return new Response(null, { status: 302, headers: h });
 };
 
+/** Forwards requests for any other address (www, the old workers.dev one) to the main one. Never on localhost. */
+export function canonicalRedirect(url: URL, method: string, canonicalHost: string | undefined): Response | null {
+  if (!canonicalHost || url.hostname === canonicalHost) return null;
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return null;
+  const to = new URL(url.pathname + url.search, `https://${canonicalHost}`);
+  // 301 for page loads; 308 keeps the method and body for anything else.
+  return new Response(null, { status: method === 'GET' || method === 'HEAD' ? 301 : 308, headers: { location: to.toString() } });
+}
+
 export function getCookie(request: Request, name: string): string | null {
   const header = request.headers.get('cookie');
   if (!header) return null;

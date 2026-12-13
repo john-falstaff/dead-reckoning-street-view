@@ -5,12 +5,19 @@
   "account_id": "33a06238a5449ceafbec5f2bb1db8f11",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",
+  // The game lives at deadreckoning.earth. www and the old workers.dev address stay on and forward there.
+  "routes": [
+    { "pattern": "deadreckoning.earth", "custom_domain": true },
+    { "pattern": "www.deadreckoning.earth", "custom_domain": true }
+  ],
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
   "assets": {
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/auth/*", "/invite/*"]
+    // Every request reaches the Worker first, so other addresses can be forwarded to the main one.
+    "run_worker_first": true
   },
   "d1_databases": [
     {
@@ -25,6 +32,8 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveMatch"] }],
   "vars": {
+    // Requests for any other address are forwarded here. Empty turns forwarding off.
+    "CANONICAL_HOST": "deadreckoning.earth",
     // Public by design: the OAuth client id is sent to every browser that signs in.
     "GOOGLE_CLIENT_ID": "232270001314-h4qnicg4lhgcks6rmqfq4g46u62gd97a.apps.googleusercontent.com"
   }

@@ -7,7 +7,7 @@ This is the operating manual for anyone working in this repo, person or coding a
 - **A personal hobby project.** It runs on the owner's personal Cloudflare account (ID `33a06238a5449ceafbec5f2bb1db8f11`, pinned in `wrangler.jsonc`) and the "Dead Reckoning" Google Cloud project (`project-4795de41-6fec-4fc4-b1b`). It is not part of any company system. Never deploy it to, or point it at, another account.
 - **The repo is public.** Never commit secrets, API keys, `.dev.vars`, or generated location files (`scripts/locations/out/`, which is gitignored). Keep names and email addresses of real players out of code, commits and docs.
 - **Never merge pull requests** unless the owner tells you to in your session (see below).
-- **`main` is production.** Merging to `main` deploys to https://dead-reckoning.jnelsey.workers.dev within about a minute.
+- **`main` is production.** Merging to `main` deploys to https://deadreckoning.earth within about a minute. `www.deadreckoning.earth` and the old `dead-reckoning.jnelsey.workers.dev` forward there (`CANONICAL_HOST` in `wrangler.jsonc`).
 
 ## How a change gets made
 
@@ -45,8 +45,8 @@ This is the operating manual for anyone working in this repo, person or coding a
 | Owner's machine | GNOME keyring, `service=dead-reckoning`, keys `cloudflare-api-token`, `maps-browser-key`, `maps-server-key`, `google-client-secret`. Read with `secret-tool lookup service dead-reckoning key <key>` |
 
 - To put a keyring value somewhere, pipe it straight in, for example `secret-tool lookup … | ./scripts/wrangler.sh secret put NAME`. Never print it.
-- To change a Google key or its restrictions, use `gcloud services api-keys …` in the project above. The browser key only works on the live address and `http://localhost:5173`, and only for the Maps JavaScript API. The server key only works for the Street View Static API.
-- The Google sign-in client can only be changed in the Google Cloud console (Google Auth Platform), not with `gcloud`. Its redirect addresses are `https://dead-reckoning.jnelsey.workers.dev/auth/callback` and `http://localhost:5173/auth/callback`.
+- To change a Google key or its restrictions, use `gcloud services api-keys …` in the project above. The browser key only works on `deadreckoning.earth`, `www.deadreckoning.earth`, the old workers.dev address and `http://localhost:5173`, and only for the Maps JavaScript API. The server key only works for the Street View Static API.
+- The Google sign-in client can only be changed in the Google Cloud console (Google Auth Platform), not with `gcloud`. Its redirect addresses are `https://deadreckoning.earth/auth/callback` and `http://localhost:5173/auth/callback` (the old workers.dev one can be removed), and `deadreckoning.earth` is an authorised domain under Branding.
 
 ## Deploying by hand (fallback only)
 
@@ -81,6 +81,9 @@ npm run dev            # http://localhost:5173
 - **Usage:** the account is on Workers Paid (D1 allows 50M row writes a month). A bulk load of the location pool is about 130k writes, so the old free-plan limit of 100k a day no longer applies.
 
 ## Things that have bitten before
+
+- **The domain** `deadreckoning.earth` is registered at Porkbun with its nameservers on Cloudflare (zone on the personal account). DNS records for the Worker are made by the deploy from `routes` in `wrangler.jsonc`, so don't add A or CNAME records by hand. Both Cloudflare tokens need Zone → DNS → Edit and Zone → Zone → Read for that.
+- **Changing a Google key's restrictions** with `gcloud services api-keys update` replaces them all, so pass `--api-target` again. While the key is in use, add `--no-check-existing-usage`: Google's check trips on its own background billing calls.
 
 - **D1 enforces foreign keys.** Insert a parent row before any row that points at it. For example, a player must exist before an invite can be marked as used by them.
 - **Street View sizing:** a `StreetViewPanorama` created in a hidden or zero-sized box keeps the wrong size. `maps.ts` waits for the box to have a size and calls `resize` when it changes. Keep that if you touch the panorama code.
