@@ -25,6 +25,12 @@ Working on the code? Start with [AGENTS.md](AGENTS.md): the workflow, CI, secret
 
 The server picks every match's places and holds every round's deadline, and the scoring happens on the server too. A reload or an accidental back-swipe doesn't lose a game, and the clock keeps running while you're away. The page also adds a history entry, so one stray back-swipe stays in the game.
 
+## Scoring
+
+A round is worth `5000 × e^(−distance ÷ scale)` points, rounded, where the scale is about a tenth of the distance across the map (1,500 km for the world, 120 km for the British Isles). Points fall fastest close in, so every kilometre counts, and smaller maps are stricter. Only a guess within 25 m, or close enough to round up (150 m on the world map), gets the full 5,000.
+
+A match keeps the scoring rules it was created with (`matches.scoring`), so everyone who plays it is scored the same way. Matches made before December 2026 use the first rules, which gave full marks anywhere within 25 km on the world map.
+
 ## Working on it
 
 ```sh
