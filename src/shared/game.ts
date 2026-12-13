@@ -143,6 +143,7 @@ export interface ActivePlay {
   code: string;
   kind: MatchKind;
   map: string;
+  mapName: string;
   roundsDone: number;
   deadline: number | null;
 }
@@ -169,10 +170,14 @@ export interface DailyCard {
   code: string | null;
   rounds: number;
   mine: { playId: string; roundsDone: number; finished: boolean; total: number } | null;
+  /** Once you have finished: each round's real place and your guess, for drawing on the home screen's chart. */
+  plot: { answer: LatLng; pin: LatLng | null }[] | null;
   /** Everyone who has started it. Totals are only filled in once you have finished, so nobody sees scores early. */
-  players: { name: string; me: boolean; finished: boolean; total: number | null }[];
+  players: { name: string; picture: string | null; me: boolean; finished: boolean; total: number | null }[];
   /** Days in a row you have finished a daily match. */
   streak: number;
+  /** The last seven days, oldest first and ending today: whether you finished a daily match on each. */
+  week: boolean[];
   /** The top score on yesterday's match, and whose it was (more than one name if they tied). */
   yesterday: { names: string[]; me: boolean; total: number } | null;
   /** When tomorrow's match starts. */

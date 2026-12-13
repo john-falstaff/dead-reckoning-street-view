@@ -18,22 +18,28 @@ let stopped = true;
 let inGame = false;
 
 const LAST_KEY = 'dr-live';
+/** A live match lasts about twenty minutes; after this long, stop offering to rejoin it. */
+const LAST_FOR_MS = 60 * 60_000;
 
+/** The live match this browser was last in, if that was recent enough for it to still be going. */
 export function lastLive(): string | null {
   try {
-    return localStorage.getItem(LAST_KEY);
+    const saved = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as { code?: string; at?: number } | null;
+    if (saved?.code && typeof saved.at === 'number' && Date.now() - saved.at < LAST_FOR_MS) return saved.code;
   } catch {
-    return null;
+    // private mode, or the plain code an older version stored
   }
+  return null;
 }
 function rememberLive(c: string | null): void {
   try {
-    if (c) localStorage.setItem(LAST_KEY, c);
+    if (c) localStorage.setItem(LAST_KEY, JSON.stringify({ code: c, at: Date.now() }));
     else localStorage.removeItem(LAST_KEY);
   } catch {
     // private mode
   }
 }
+export const forgetLive = (): void => rememberLive(null);
 
 export async function runLive(c: string, me: string, mapsKey: string): Promise<void> {
   stopLive();

@@ -279,22 +279,34 @@ export async function dailyCard(env: Env, player: Player): Promise<DailyCard> {
   }
 
   let mine: DailyCard['mine'] = null;
+  let plot: DailyCard['plot'] = null;
   let players: DailyCard['players'] = [];
   if (match) {
     const { results } = await env.DB.prepare(
-      `SELECT pl.id, pl.player_id, p.name, pl.total, pl.finished_at FROM plays pl JOIN players p ON p.id = pl.player_id
+      `SELECT pl.id, pl.player_id, p.name, p.picture, pl.total, pl.finished_at FROM plays pl JOIN players p ON p.id = pl.player_id
         WHERE pl.match_id = ? ORDER BY pl.started_at`,
     )
       .bind(match.id)
-      .all<{ id: string; player_id: string; name: string; total: number; finished_at: number | null }>();
+      .all<{ id: string; player_id: string; name: string; picture: string | null; total: number; finished_at: number | null }>();
     const me = results.find(r => r.player_id === player.id);
     if (me) {
       const done = await env.DB.prepare('SELECT count(*) AS n FROM play_rounds WHERE play_id = ? AND locked_at IS NOT NULL').bind(me.id).first<{ n: number }>();
       mine = { playId: me.id, roundsDone: done?.n ?? 0, finished: me.finished_at != null, total: me.total };
+      if (mine.finished) {
+        const { results: rounds } = await env.DB.prepare(
+          `SELECT mr.lat, mr.lng, pr.pin_lat, pr.pin_lng FROM match_rounds mr
+             LEFT JOIN play_rounds pr ON pr.play_id = ? AND pr.round = mr.round
+            WHERE mr.match_id = ? ORDER BY mr.round`,
+        )
+          .bind(me.id, match.id)
+          .all<{ lat: number; lng: number; pin_lat: number | null; pin_lng: number | null }>();
+        plot = rounds.map(r => ({ answer: [r.lat, r.lng], pin: r.pin_lat != null && r.pin_lng != null ? [r.pin_lat, r.pin_lng] : null }));
+      }
     }
     const showScores = !!mine?.finished;
     players = results.map(r => ({
       name: r.name,
+      picture: r.picture,
       me: r.player_id === player.id,
       finished: r.finished_at != null,
       total: showScores && r.finished_at != null ? r.total : null,
@@ -326,6 +338,10 @@ export async function dailyCard(env: Env, player: Player): Promise<DailyCard> {
     if (best.length) yesterday = { names: best.map(r => r.name), me: best.some(r => r.player_id === player.id), total: best[0].total };
   }
 
+  const finishedDays = new Set(days.map(d => d.day));
+  const week: boolean[] = [];
+  for (let d = day; week.length < 7; d = dayBefore(d)) week.unshift(finishedDays.has(d));
+
   return {
     day,
     map,
@@ -334,8 +350,10 @@ export async function dailyCard(env: Env, player: Player): Promise<DailyCard> {
     code: match?.code ?? null,
     rounds: match?.rounds ?? ROUNDS,
     mine,
+    plot,
     players,
-    streak: streakDays(days.map(d => d.day), day),
+    streak: streakDays(finishedDays, day),
+    week,
     yesterday,
     nextAt: Date.parse(day + 'T00:00:00Z') + 86_400_000,
     serverNow: now,
@@ -526,6 +544,32 @@ export async function lockGuess(env: Env, playId: string, player: Player, round:
   return playState(env, playId, player);
 }
 
+/**
+ * Gives up a game: the round in play is settled with whatever pin is down, and every round not yet played scores nothing.
+ * The game then counts as finished, so it leaves the home screen and its score stands.
+ */
+export async function giveUp(env: Env, playId: string, player: Player): Promise<PlayState> {
+  const play = await playRow(env, playId, player);
+  const rounds = await playRounds(env, play);
+  const now = Date.now();
+  for (const r of rounds) {
+    if (r.locked_at != null) continue;
+    const pin: LatLng | null = r.pin_lat != null && r.pin_lng != null ? [r.pin_lat, r.pin_lng] : null;
+    await lockRound(env, play, r, pin, true, now);
+  }
+  const unplayed = [];
+  for (let round = rounds.length + 1; round <= play.rounds; round++) {
+    unplayed.push(
+      env.DB.prepare(
+        'INSERT OR IGNORE INTO play_rounds (play_id, round, started_at, deadline, locked_at, timed_out, points) VALUES (?, ?, ?, ?, ?, 1, 0)',
+      ).bind(play.id, round, now, now, now),
+    );
+  }
+  if (unplayed.length) await env.DB.batch(unplayed);
+  await updateTotals(env, play);
+  return playState(env, playId, player);
+}
+
 /* ---------- Results, history, what's in progress ---------- */
 
 export async function matchSummary(env: Env, match: MatchRow, player: Player): Promise<MatchSummary> {
@@ -632,7 +676,7 @@ export async function history(env: Env, player: Player): Promise<HistoryItem[]> 
 
 export async function activePlays(env: Env, player: Player): Promise<ActivePlay[]> {
   const { results } = await env.DB.prepare(
-    `SELECT pl.id AS playId, m.code, m.kind, m.map,
+    `SELECT pl.id AS playId, m.code, m.kind, m.map, m.pool,
             (SELECT count(*) FROM play_rounds WHERE play_id = pl.id AND locked_at IS NOT NULL) AS roundsDone,
             (SELECT deadline FROM play_rounds WHERE play_id = pl.id AND locked_at IS NULL) AS deadline
        FROM plays pl JOIN matches m ON m.id = pl.match_id
@@ -640,6 +684,6 @@ export async function activePlays(env: Env, player: Player): Promise<ActivePlay[
       ORDER BY pl.started_at DESC LIMIT 10`,
   )
     .bind(player.id)
-    .all<ActivePlay>();
-  return results;
+    .all<Omit<ActivePlay, 'mapName'> & { pool: string }>();
+  return results.map(({ pool, ...a }) => ({ ...a, mapName: matchName(a.map, pool) }));
 }

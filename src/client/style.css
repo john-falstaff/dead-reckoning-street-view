@@ -3,7 +3,7 @@
 :root {
   color-scheme: light;
   --paper: #F2EAD3; --card: #FAF5E6; --ink: #1C2530; --muted: #66624F; --line: #CDBF9C;
-  --pin: #C5341C; --on-pin: #FFF7EC; --good: #1E7A46; --halo: #F7F0DC; --veil: rgba(242, 234, 211, .93); --water: #CADFE8;
+  --pin: #C5341C; --on-pin: #FFF7EC; --good: #1E7A46; --halo: #F7F0DC; --veil: rgba(242, 234, 211, .93); --water: #CADFE8; --land: #EDE0B8;
   /* Other players in a live match. None is close to --pin, which is always you. */
   --p1: #1F6FBF; --p2: #7A45C8; --p3: #1E8A4C; --p4: #B5136E; --p5: #0E8C93; --p6: #8A5A2B; --p7: #5C6B12;
   --f-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
@@ -15,7 +15,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --paper: #10151C; --card: #18202A; --ink: #EADFC6; --muted: #9A917C; --line: #364050;
-  --pin: #FF6B4A; --on-pin: #2A0A02; --good: #5FD08F; --halo: #10151C; --veil: rgba(16, 21, 28, .92); --water: #0B1016;
+  --pin: #FF6B4A; --on-pin: #2A0A02; --good: #5FD08F; --halo: #10151C; --veil: rgba(16, 21, 28, .92); --water: #0B1016; --land: #1C2530;
   --p1: #5AA9F0; --p2: #B38BFF; --p3: #5FD08F; --p4: #E8509C; --p5: #4FD0D6; --p6: #D2A06A; --p7: #C3D45A;
 }
 * { box-sizing: border-box }
@@ -70,25 +70,88 @@ a { color: var(--ink) }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px }
 .brand { display: flex; align-items: center; gap: 8px; font: 800 20px/1 var(--f-display); text-transform: uppercase; letter-spacing: .04em; text-decoration: none; white-space: nowrap }
 .lockup { display: block; overflow: visible; flex: none }
-.menu { display: flex; gap: 12px; font-size: 14.5px; align-items: center; white-space: nowrap }
 .stack { display: flex; flex-direction: column; gap: 10px }
-.card { background: var(--card); border: 1px solid var(--ink); border-radius: 3px; padding: 12px; display: flex; flex-direction: column; gap: 8px }
-/* Today's match, on the home screen. */
-.daily { border-width: 1.5px; padding: 14px; gap: 12px }
+
+/* ---------- Home ---------- */
+.section { margin: 0 0 10px; font: 700 15px/1 var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.ico { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.ico-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer }
+.btn.small { min-height: 38px; padding: 6px 12px; font-size: 15px }
+/* A player's picture, or their initial. */
+.av { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; overflow: hidden; border-radius: 50%; background: var(--ink); color: var(--paper); font: 700 14px/1 var(--f-display) }
+.av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.av-btn { display: flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer }
+.av-btn .av { width: 38px; height: 38px; font-size: 18px; box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--ink) }
+
+/* Today's match: a small chart of the map, then who has played. */
+.daily { overflow: hidden; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 10px 22px -16px rgba(0, 0, 0, .5) }
+.chart { position: relative; aspect-ratio: 2.4; overflow: hidden; background: var(--water); border-bottom: 1.5px solid var(--ink) }
+.chart-map { position: absolute; inset: 0; width: 100%; height: 100% }
+.chart-map use { fill: var(--land) }
+.chart-grid { fill: none; stroke: var(--ink); stroke-opacity: .16; stroke-width: 1; vector-effect: non-scaling-stroke }
+.chart-legs { fill: none; stroke: var(--ink); stroke-width: 1.25; vector-effect: non-scaling-stroke }
+.chart-marks { position: absolute; inset: 0 }
+.chart-tag { position: absolute; left: 10px; top: 10px; padding: 5px 8px; border: 1px solid var(--ink); border-radius: 3px; background: var(--veil); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase }
+.chart-note { position: absolute; left: 12px; right: 12px; bottom: 8px; font: italic 500 17px/1.1 var(--f-chart); text-shadow: 0 0 4px var(--halo), 0 0 4px var(--halo), 0 0 4px var(--halo) }
+.daily-body { display: flex; flex-direction: column; gap: 12px; padding: 14px }
 .daily h2 { font-size: 30px }
-.who { list-style: none; margin: 0; padding: 0; font-size: 15px }
-.who li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line) }
-.who li:last-child { border-bottom: 1px solid var(--line) }
-.who li.me { font-weight: 600 }
-.who li span:last-child { font: 500 14px/1.2 var(--f-mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap }
-.who li.me span:last-child, .who li.done span:last-child { color: var(--ink) }
-.dy-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
-.dy-stats div { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
-.dy-stats b { font: 800 24px/1 var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap }
-.dy-stats small { font-size: 12.5px; line-height: 1.25; color: var(--muted); overflow-wrap: anywhere }
-#otherDaily { align-self: flex-start; font-size: 15px; padding: 6px 0 }
-.resume { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-decoration: none }
-.resume b { font: 700 18px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .03em }
+.who { list-style: none; margin: 0; padding: 0; font-size: 16px }
+.who li { display: flex; align-items: center; gap: 10px; padding: 6px 0 }
+.who li + li { border-top: 1px solid var(--line) }
+.who .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.who .rank { width: 12px; font: 500 13px/1 var(--f-mono); color: var(--muted) }
+.who li.me .name { font-weight: 600 }
+.who .state { font: 500 14px/1.2 var(--f-mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap }
+.who li.done .state { font-size: 16px; color: var(--ink) }
+.dy-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.dy-stats div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 9px 10px 10px; border-radius: 4px; background: var(--paper) }
+.dy-stats .eyebrow { font-size: 11px }
+.dy-stats b { font: 800 23px/1 var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap }
+.dy-stats small { font-size: 12px; line-height: 1.25; color: var(--muted); overflow-wrap: anywhere }
+/* The last seven days: filled if you played, and today ringed in the accent until you do. */
+.pips { display: flex; gap: 3px }
+.pips i { width: 8px; height: 8px; border: 1.25px solid var(--ink); border-radius: 50%; opacity: .45 }
+.pips i.on { background: var(--ink); opacity: 1 }
+.pips i.today { border-color: var(--pin); opacity: 1 }
+
+/* Unfinished games: one line each, with a way to give them up. */
+.rows { display: flex; flex-direction: column; gap: 8px }
+.row-item { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 4px 8px 12px; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--line) }
+.row-item.asking { padding-right: 10px }
+.row-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0 }
+.row-text b { font: 700 17px/1.1 var(--f-display); letter-spacing: .03em; text-transform: uppercase }
+.row-text span { font-size: 13px; line-height: 1.25; color: var(--muted) }
+
+/* Other ways to play. */
+.pick { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.pick span { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.pick select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font: 16px/1.2 var(--f-body) }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px }
+.mode { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 14px 12px; border: 0; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--line); text-align: left; cursor: pointer }
+.mode:disabled { opacity: .55 }
+.mode .ico { width: 38px; height: 38px; padding: 8px; border-radius: 50%; background: var(--ink); color: var(--paper) }
+.mode b { font: 700 19px/1 var(--f-display); letter-spacing: .04em; text-transform: uppercase }
+.mode small { font-size: 13px; line-height: 1.25; color: var(--muted) }
+#otherDaily { margin-top: 12px; font-size: 15px }
+.join { display: flex; flex-direction: column; gap: 6px }
+.join label { font-weight: 600 }
+
+/* The menu: a sheet from the bottom on a phone, a panel at the top right on a wide screen. */
+.sheet { width: 100%; max-width: 480px; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 14px 14px 0 0; background: var(--paper); color: var(--ink); box-shadow: 0 -10px 40px rgba(0, 0, 0, .35) }
+.sheet::backdrop { background: rgba(8, 12, 18, .55) }
+.sheet[open] { animation: sheet-up .18s ease-out }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0 } }
+@media (min-width: 700px) { .sheet { width: 360px; margin: 70px 24px auto auto; border-radius: 10px } }
+.sheet-in { display: flex; flex-direction: column; gap: 4px; padding: 16px 16px calc(18px + var(--safe-bottom)) }
+.sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+.sheet-head .av { width: 44px; height: 44px; font-size: 20px }
+.sheet-head div { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0 }
+.sheet-head b { font: 700 20px/1 var(--f-display); letter-spacing: .03em; text-transform: uppercase }
+.sheet-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: 600 17px/1.2 var(--f-body); text-align: left; text-decoration: none; cursor: pointer }
+.sheet-item .end { margin-left: auto; color: var(--muted) }
+.sheet-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 4px 12px }
+.sheet-foot { padding: 10px 4px 0; font-size: 14px; color: var(--muted) }
+.card { background: var(--card); border: 1px solid var(--ink); border-radius: 3px; padding: 12px; display: flex; flex-direction: column; gap: 8px }
 .field { display: flex; flex-direction: column; gap: 6px }
 .field label, .field .label { font-weight: 600 }
 .field input, .field select, .inline input { padding: 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--card); font-family: var(--f-mono); font-size: 15px; width: 100% }
@@ -106,8 +169,7 @@ a { color: var(--ink) }
 .seg button:first-child { border-left: 0 }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper) }
 .seg button:focus-visible { outline-offset: -4px }
-.foot { margin-top: auto; display: flex; flex-direction: column; gap: 20px }
-.small-print { font: italic 500 16px/1.2 var(--f-chart); color: var(--muted) }
+.small-print { margin-top: auto; font: italic 500 16px/1.2 var(--f-chart); color: var(--muted) }
 .rose { position: absolute !important; z-index: 0 !important; right: -92px; bottom: -92px; width: 300px; height: 300px; background: var(--ink); opacity: .16; pointer-events: none; -webkit-mask: url(/rose.svg) center / contain no-repeat; mask: url(/rose.svg) center / contain no-repeat }
 
 .players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }

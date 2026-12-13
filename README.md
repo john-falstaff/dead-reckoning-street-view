@@ -2,7 +2,7 @@
 
 A Street View guessing game. You're dropped somewhere, you look around, and you pin where you think you are. There are five rounds of three minutes each, worth up to 5,000 points a round.
 
-- **Today's match:** the same five places for everyone that day. The home screen leads with it: who has played, your streak of days, yesterday's top score and how long is left.
+- **Today's match:** the same five places for everyone that day. The home screen leads with it: a small chart of the map, who has played, your streak of days, yesterday's top score and how long is left. Once you have played, the chart shows the five places and where you put them.
 - **Challenge:** you play first, then send the link, and others try to beat you.
 - **Places:** Anywhere, or Towns and cities for more signs and landmarks to go on.
 - **Live:** two or more players play the same places at the same time. Once one player guesses, the others have 30 seconds.
@@ -19,7 +19,8 @@ Working on the code? Start with [AGENTS.md](AGENTS.md): the workflow, CI, secret
 | `src/worker/live.ts` | `LiveMatch`, a Durable Object per live match: WebSockets and the round clock |
 | `src/worker/live-machine.ts` | The rules of a live match, as plain functions (tested in `test/`) |
 | `src/client/` | The browser app: no framework, Google Maps JavaScript API |
-| `src/client/theme.ts` | Light or dark: follows the device unless the player picks one on the home screen |
+| `src/client/theme.ts` | Light or dark: follows the device unless the player picks one in the menu |
+| `src/client/chart.ts` | The small chart on the home screen, drawn over the coastline in `public/world.svg` |
 | `src/shared/game.ts` | Rules, scoring and the API's types, shared by both sides |
 | `migrations/` | D1 schema, plus the prototype's 148 towns as a starter pool |
 | `scripts/locations/` | Builds the large pool of places from Street View metadata |
@@ -30,7 +31,7 @@ The server picks every match's places and holds every round's deadline, and the 
 
 The game is drawn as a navigator's chart. The guessing map is Google's map recoloured like a printed chart, with every road and name kept, because players match them against what they see in the street. A guess is plotted as a crosshair, open in the middle so the exact spot shows through, and the real place as a full circle with a dot, the chart symbol for a fix. The logo pairs that fix with a half-circle, the symbol for a dead-reckoning position. The black-and-white graduated border of a chart counts the rounds.
 
-Light and dark follow the device's setting. A player can pin one or the other on the home screen; the choice is kept in that browser.
+Light and dark follow the device's setting. A player can pin one or the other in the menu, which opens from their picture on the home screen; the choice is kept in that browser.
 
 ## Scoring
 
@@ -91,4 +92,4 @@ Every match draws from one pool: **Anywhere** (`source = 'generated'`, about 32,
 
 `scripts/locations/countries.mjs` sets how many places each country gets, which is also how often it comes up. Once a map has generated places, the starter towns stop being used on it. When a match is made, the Worker checks each panorama still exists and retires any that Google has removed.
 
-Country outlines come from [Natural Earth](https://www.naturalearthdata.com/) (public domain). Place names come from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+Country outlines, and the coastline in `public/world.svg` (built by `scripts/chart/world-svg.mjs`), come from [Natural Earth](https://www.naturalearthdata.com/) (public domain). Place names come from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
