@@ -1,0 +1,29 @@
+{
+  "name": "dead-reckoning",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "tsc -b",
+    "test": "vitest run",
+    "wrangler": "./scripts/wrangler.sh",
+    "deploy": "vite build && ./scripts/wrangler.sh deploy",
+    "db:migrate:local": "./scripts/wrangler.sh d1 migrations apply DB --local",
+    "db:migrate:remote": "./scripts/wrangler.sh d1 migrations apply DB --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.1",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@types/google.maps": "^3.67.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.171.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261201.1": true,
+    "esbuild@0.28.2": true
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["es2023", "dom", "dom.iterable"], "types": ["google.maps", "vite/client"], "composite": true, "noEmit": false, "emitDeclarationOnly": true, "outDir": ".tsbuild/client" },
+  "files": [],
+  "include": ["src/client", "src/shared"]
+}
