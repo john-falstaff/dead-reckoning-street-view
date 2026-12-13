@@ -49,60 +49,89 @@
 <main id="home" class="page" hidden>
   <header class="top">
     <div class="brand"><svg class="lockup" width="37" height="20" viewBox="0 0 44 24" aria-hidden="true"><path d="M9 15 34 10" stroke="var(--ink)" stroke-width="1.6"/><g transform="translate(9 15)"><path d="M-7 0A7 7 0 0 1 7 0Z" fill="var(--paper)"/><path d="M-7 0A7 7 0 0 1 7 0" fill="none" stroke="var(--pin)" stroke-width="2.6" stroke-linecap="round"/><circle r="2.3" fill="var(--pin)"/></g><g transform="translate(34 10)"><circle r="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.6"/><circle r="2.3" fill="var(--ink)"/></g></svg>Dead Reckoning</div>
-    <nav class="menu">
-      <a href="/history" data-link>History</a>
-      <button type="button" id="inviteBtn" class="linkish" hidden>Invite</button>
-      <button type="button" id="signoutBtn" class="linkish">Sign out</button>
-    </nav>
+    <button type="button" class="av-btn" id="menuBtn" aria-label="Menu" aria-haspopup="dialog"></button>
   </header>
-  <div class="scale rule" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="note" id="homeMsg" hidden></p>
-  <div id="inviteBox" class="card" hidden>
-    <p class="eyebrow">Invite link, works once, for 14 days</p>
-    <div class="inline"><input id="inviteUrl" readonly><button class="btn" id="inviteCopy" type="button">Copy</button></div>
-  </div>
+
   <!-- Today's match: the front door. Filled in by screens.ts from /api/daily. -->
-  <section class="card daily" id="daily">
-    <div><p class="eyebrow mono" id="dyDate">Today's match</p><h2 id="dyName">Today's match</h2></div>
-    <ul class="who" id="dyWho" hidden></ul>
-    <button class="btn primary big-btn" id="dailyBtn" type="button">Play today's match <small>Same five places for everyone today</small></button>
-    <div class="dy-stats" id="dyStats" hidden></div>
+  <section class="daily" id="daily">
+    <div class="chart" id="dyChart">
+      <p class="chart-tag mono" id="dyDate">Today's match</p>
+      <p class="chart-note" id="dyNote" hidden></p>
+    </div>
+    <div class="daily-body">
+      <h2 id="dyName">Today's match</h2>
+      <ul class="who" id="dyWho" hidden></ul>
+      <button class="btn primary big-btn" id="dailyBtn" type="button">Play today's match <small>Same five places for everyone today</small></button>
+      <div class="dy-stats" id="dyStats" hidden></div>
+    </div>
   </section>
-  <section id="resume" class="stack" hidden></section>
-  <p class="eyebrow">Or play something else</p>
-  <div class="choose">
-    <div class="field">
-      <label for="mapSel">Map</label>
-      <select id="mapSel"></select>
+
+  <section id="resumeBox" hidden>
+    <h3 class="section">Unfinished</h3>
+    <div id="resume" class="rows"></div>
+  </section>
+
+  <section>
+    <h3 class="section">Play with someone</h3>
+    <div class="choose">
+      <label class="pick"><span>Map</span><select id="mapSel"></select></label>
+      <label class="pick"><span>Places</span><select id="poolSel"></select></label>
     </div>
-    <div class="field">
-      <label for="poolSel">Places</label>
-      <select id="poolSel"></select>
+    <small class="note" id="mapNote"></small>
+    <div class="modes">
+      <button class="mode" id="liveBtn" type="button"><svg class="ico"><use href="#i-live"/></svg><b>Play live</b><small>Same places, at the same time</small></button>
+      <button class="mode" id="challengeBtn" type="button"><svg class="ico"><use href="#i-flag"/></svg><b>Set a challenge</b><small>Play now, they chase your score</small></button>
     </div>
-  </div>
-  <small class="note" id="mapNote"></small>
-  <div class="stack">
-    <button class="btn big-btn" id="liveBtn" type="button">Play live <small>Send a link, play the same places at the same time</small></button>
-    <button class="btn big-btn" id="challengeBtn" type="button">Set a challenge <small>Play now, send a link, they try to beat you</small></button>
     <button class="linkish" id="otherDaily" type="button" hidden></button>
-  </div>
-  <form class="field" id="joinForm">
+  </section>
+
+  <form id="joinForm" class="join">
     <label for="joinCode">Got a code?</label>
     <div class="inline"><input id="joinCode" maxlength="24" autocomplete="off" spellcheck="false" placeholder="ABC123"><button class="btn" type="submit">Open</button></div>
   </form>
-  <div class="foot">
-    <div class="field">
-      <span class="label" id="themeLabel">Light or dark</span>
-      <div class="seg" id="themeSeg" role="group" aria-labelledby="themeLabel">
-        <button type="button" data-theme-choice="auto">Same as device</button>
-        <button type="button" data-theme-choice="light">Light</button>
-        <button type="button" data-theme-choice="dark">Dark</button>
-      </div>
-    </div>
-    <p class="small-print"><span id="hello"></span> Not to be used for navigation.</p>
-  </div>
+  <p class="small-print">Not to be used for navigation.</p>
   <div class="rose" aria-hidden="true"></div>
 </main>
+
+<!-- The menu, opened from the player's picture on the home screen. -->
+<dialog id="menu" class="sheet" aria-label="Menu">
+<div class="sheet-in">
+  <div class="sheet-head">
+    <span id="menuAvatar"></span>
+    <div><b id="menuName"></b><span class="eyebrow">Signed in with Google</span></div>
+    <button type="button" class="ico-btn" id="menuClose" aria-label="Close menu"><svg class="ico"><use href="#i-x"/></svg></button>
+  </div>
+  <a class="sheet-item" href="/history" data-link><svg class="ico"><use href="#i-log"/></svg>History<svg class="ico end"><use href="#i-chev"/></svg></a>
+  <button type="button" class="sheet-item" id="inviteBtn" hidden><svg class="ico"><use href="#i-invite"/></svg>Invite a player</button>
+  <div id="inviteBox" class="sheet-box" hidden>
+    <p class="eyebrow">Invite link, works once, for 14 days</p>
+    <div class="inline"><input id="inviteUrl" readonly><button class="btn" id="inviteCopy" type="button">Copy</button></div>
+  </div>
+  <div class="sheet-box">
+    <span class="eyebrow" id="themeLabel">Light or dark</span>
+    <div class="seg" id="themeSeg" role="group" aria-labelledby="themeLabel">
+      <button type="button" data-theme-choice="auto">Same as device</button>
+      <button type="button" data-theme-choice="light">Light</button>
+      <button type="button" data-theme-choice="dark">Dark</button>
+    </div>
+  </div>
+  <button type="button" class="sheet-item" id="signoutBtn"><svg class="ico"><use href="#i-out"/></svg>Sign out</button>
+  <p class="sheet-foot"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+</div>
+</dialog>
+
+<!-- Icons, drawn as line work like the rest of the chart. Used with <use href="#i-…">. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 4h10a3 3 0 0 1 3 3v13H9a3 3 0 0 1-3-3zM10 9h5M10 13h5"/></symbol>
+  <symbol id="i-invite" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M19 8v6M16 11h6"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><circle cx="8.5" cy="12" r="5"/><circle cx="15.5" cy="12" r="5"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></symbol>
+  <symbol id="i-day" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></symbol>
+</svg>
 
 <!-- A challenge or daily match: start it, or see the standings -->
 <main id="match" class="page" hidden>

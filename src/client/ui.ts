@@ -80,6 +80,22 @@ export function plotMark(kind: 'guess' | 'fix', r = 9, w = 2.5): SVGElement {
   return svg('svg', { class: 'mark', x: -size / 2, y: -size / 2, width: size, height: size, viewBox: `${-size / 2} ${-size / 2} ${size} ${size}`, 'aria-hidden': 'true' }, ...parts);
 }
 
+/** A line icon from the sprite in index.html, e.g. `icon('flag')`. */
+export function icon(name: string, cls = 'ico'): SVGElement {
+  return svg('svg', { class: cls, 'aria-hidden': 'true' }, svg('use', { href: '#i-' + name }));
+}
+
+/** A player's picture in a circle, or their initial if there is no picture or it won't load. */
+export function avatar(name: string, picture: string | null): HTMLElement {
+  const box = h('span', { class: 'av', 'aria-hidden': 'true' }, (name.trim()[0] ?? '?').toUpperCase());
+  if (picture) {
+    const img = h('img', { src: picture, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' });
+    img.addEventListener('error', () => img.remove());
+    box.append(img);
+  }
+  return box;
+}
+
 /** The rounds of a match as a chart's graduated border: played ones filled in, the one in play in the accent colour. */
 export function drawScale(el: HTMLElement, total: number, done: number, playing = false): void {
   el.replaceChildren(

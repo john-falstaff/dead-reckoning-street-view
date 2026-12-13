@@ -6,6 +6,7 @@ import {
   createMatch,
   dailyCard,
   dailyMatch,
+  giveUp,
   history,
   lockGuess,
   mapInfo,
@@ -125,6 +126,7 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
 
   if ((m = path.match(/^\/api\/plays\/([\w-]+)$/)) && method === 'GET') return json(await playState(env, m[1], player));
   if ((m = path.match(/^\/api\/plays\/([\w-]+)\/next$/)) && method === 'POST') return json(await nextRound(env, m[1], player));
+  if ((m = path.match(/^\/api\/plays\/([\w-]+)\/give-up$/)) && method === 'POST') return json(await giveUp(env, m[1], player));
   if ((m = path.match(/^\/api\/plays\/([\w-]+)\/pin$/)) && method === 'POST') {
     const body = await readJson<{ round: number; lat: number; lng: number }>(request);
     await placePin(env, m[1], player, body.round, latLng(body));
