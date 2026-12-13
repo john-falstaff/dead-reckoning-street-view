@@ -223,9 +223,9 @@ function missPlot(results: RoundResult[]): SVGElement | null {
   out.append(north, fix);
   for (const r of misses) {
     const [x, y] = at(bearingDeg(r.answer, r.pin!), reach * (1 - r.points / MAX_POINTS));
-    const mark = svg('g', { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` }, plotMark('dr', 5.5, 2.2));
+    const mark = svg('g', { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` }, plotMark('guess', 4.5, 1.6));
     mark.setAttribute('style', 'color:var(--pin)');
-    const n = svg('text', { y: 13, 'text-anchor': 'middle', stroke: 'none' }, String(r.round));
+    const n = svg('text', { x: 9, y: 12, 'text-anchor': 'middle', stroke: 'none' }, String(r.round));
     n.setAttribute('style', 'fill:var(--ink);font:500 10px var(--f-mono)');
     mark.append(n);
     out.append(mark);

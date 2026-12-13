@@ -28,7 +28,7 @@ The server picks every match's places and holds every round's deadline, and the 
 
 ## The look
 
-The game is drawn as a navigator's chart. The guessing map is Google's map recoloured like a printed chart, with every road and name kept, because players match them against what they see in the street. A guess is plotted as a half-circle, the chart symbol for a dead-reckoning position, and the real place as a full circle, the symbol for a fix. The black-and-white graduated border of a chart counts the rounds.
+The game is drawn as a navigator's chart. The guessing map is Google's map recoloured like a printed chart, with every road and name kept, because players match them against what they see in the street. A guess is plotted as a crosshair, open in the middle so the exact spot shows through, and the real place as a full circle with a dot, the chart symbol for a fix. The logo pairs that fix with a half-circle, the symbol for a dead-reckoning position. The black-and-white graduated border of a chart counts the rounds.
 
 Light and dark follow the device's setting. A player can pin one or the other on the home screen; the choice is kept in that browser.
 
