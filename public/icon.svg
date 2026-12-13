@@ -3,8 +3,8 @@
   <path d="M0 128h512M0 256h512M0 384h512M128 0v512M256 0v512M384 0v512" stroke="#1C2530" stroke-width="3" opacity=".2"/>
   <path d="M170 346 342 170" stroke="#1C2530" stroke-width="13"/>
   <path d="M116 346a54 54 0 0 1 108 0z" fill="#F2EAD3"/>
-  <path d="M116 346a54 54 0 0 1 108 0" fill="none" stroke="#B5136E" stroke-width="28" stroke-linecap="round"/>
-  <circle cx="170" cy="346" r="20" fill="#B5136E"/>
+  <path d="M116 346a54 54 0 0 1 108 0" fill="none" stroke="#C5341C" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="170" cy="346" r="20" fill="#C5341C"/>
   <circle cx="342" cy="170" r="54" fill="#F2EAD3" stroke="#1C2530" stroke-width="28"/>
   <circle cx="342" cy="170" r="20" fill="#1C2530"/>
 </svg>

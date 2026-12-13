@@ -3,9 +3,9 @@
 :root {
   color-scheme: light;
   --paper: #F2EAD3; --card: #FAF5E6; --ink: #1C2530; --muted: #66624F; --line: #CDBF9C;
-  --pin: #B5136E; --on-pin: #FFF7EC; --good: #1E7A46; --halo: #F7F0DC; --veil: rgba(242, 234, 211, .93); --water: #CADFE8;
-  /* Other players in a live match. */
-  --p1: #1F6FBF; --p2: #7A45C8; --p3: #1E8A4C; --p4: #C9650F; --p5: #0E8C93; --p6: #8A5A2B; --p7: #5C6B12;
+  --pin: #C5341C; --on-pin: #FFF7EC; --good: #1E7A46; --halo: #F7F0DC; --veil: rgba(242, 234, 211, .93); --water: #CADFE8;
+  /* Other players in a live match. None is close to --pin, which is always you. */
+  --p1: #1F6FBF; --p2: #7A45C8; --p3: #1E8A4C; --p4: #B5136E; --p5: #0E8C93; --p6: #8A5A2B; --p7: #5C6B12;
   --f-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
   --f-body: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -15,8 +15,8 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --paper: #10151C; --card: #18202A; --ink: #EADFC6; --muted: #9A917C; --line: #364050;
-  --pin: #E8509C; --on-pin: #1F000D; --good: #5FD08F; --halo: #10151C; --veil: rgba(16, 21, 28, .92); --water: #0B1016;
-  --p1: #5AA9F0; --p2: #B38BFF; --p3: #5FD08F; --p4: #FFA24A; --p5: #4FD0D6; --p6: #D2A06A; --p7: #C3D45A;
+  --pin: #FF6B4A; --on-pin: #2A0A02; --good: #5FD08F; --halo: #10151C; --veil: rgba(16, 21, 28, .92); --water: #0B1016;
+  --p1: #5AA9F0; --p2: #B38BFF; --p3: #5FD08F; --p4: #E8509C; --p5: #4FD0D6; --p6: #D2A06A; --p7: #C3D45A;
 }
 * { box-sizing: border-box }
 html, body { height: 100%; margin: 0 }
@@ -30,7 +30,8 @@ a { color: var(--ink) }
 .mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums }
 .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
 .btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 10px 18px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--card); font: 700 18px/1 var(--f-display); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; text-decoration: none; text-align: center }
-.btn.primary { background: var(--pin); border-color: var(--pin); color: var(--on-pin) }
+/* The main button is plain ink. The accent, --pin, is kept for you and for what needs looking at: your guess, north, a clock running out, the points stamp. */
+.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--paper) }
 .btn:disabled { opacity: .55; cursor: default }
 .btn small { font: 400 13px/1.2 var(--f-body); letter-spacing: 0; text-transform: none; opacity: .9 }
 .big-btn { min-height: 64px; width: 100% }
