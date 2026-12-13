@@ -285,8 +285,8 @@ const WATER: Record<Theme, string> = { light: '#CADFE8', dark: '#0B1016' };
 /** Colours for marks, as CSS values so they follow the theme. */
 export const COLORS = { me: 'var(--pin)', answer: 'var(--ink)', others: ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)', 'var(--p5)', 'var(--p6)', 'var(--p7)'] };
 
-/** A guess is plotted as a dead-reckoning position (half-circle), the real place as a fix (full circle). */
-export type MarkKind = 'dr' | 'fix';
+/** A guess is plotted as a crosshair, the real place as a fix (a full circle). */
+export type MarkKind = 'guess' | 'fix';
 
 let map: google.maps.Map | null = null;
 let overlays: { setMap(m: google.maps.Map | null): void }[] = [];
@@ -305,7 +305,7 @@ export function guessMap(el: HTMLElement): google.maps.Map {
       super();
       this.el = document.createElement('div');
       this.el.className = 'onmap';
-      const m = plotMark(kind, 11, 3);
+      const m = kind === 'guess' ? plotMark('guess', 10, 2) : plotMark('fix', 11, 3);
       m.style.color = color;
       this.el.append(m);
       if (label) {

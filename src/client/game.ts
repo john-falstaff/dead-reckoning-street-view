@@ -177,7 +177,7 @@ export function setDeadline(at: number | null): void {
 
 function drawPin(): void {
   M.clearMap();
-  if (pin) M.addMark(pin, 'dr', M.COLORS.me);
+  if (pin) M.addMark(pin, 'guess', M.COLORS.me);
 }
 
 export const currentPin = (): LatLng | null => pin;
@@ -252,7 +252,7 @@ export function showReveal(r: Reveal): void {
   for (const p of r.pins) {
     if (!p.ll) continue;
     M.addLine(p.ll, r.answer, p.leg);
-    M.addMark(p.ll, 'dr', p.color, p.label);
+    M.addMark(p.ll, 'guess', p.color, p.label);
     pts.push(p.ll);
   }
   M.addMark(r.answer, 'fix', M.COLORS.answer);

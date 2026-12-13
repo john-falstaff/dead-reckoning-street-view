@@ -50,26 +50,34 @@ export function svg(tag: string, attrs: Record<string, string | number> = {}, ..
 }
 
 /**
- * A plotting mark, centred on its own middle and drawn in the current text colour:
- * 'dr' is a dead-reckoning position (a half-circle, used for guesses), 'fix' is a fix (a full circle, the real place).
- * The paper-coloured backing keeps it readable over roads and labels.
+ * A plotting mark, centred on its own middle and drawn in the current text colour.
+ * 'guess' is a crosshair: a thin ring with four ticks and a small dot, open in the middle so the exact spot on the map shows through.
+ * 'fix' is the real place: a heavier ring with a solid dot, on a paper-coloured backing.
+ * Every stroke has a paper-coloured edge, so the mark reads over roads and labels.
  */
-export function plotMark(kind: 'dr' | 'fix', r = 9, w = 2.5): SVGElement {
-  const size = r * 2 + 10;
-  const arc = `M${-r} 0A${r} ${r} 0 0 1 ${r} 0`;
-  const shape = (cls: string, width?: number) =>
-    kind === 'dr'
-      ? svg('path', { class: cls, d: cls === 'bk' ? arc + 'Z' : arc, 'stroke-linecap': 'round', ...(width ? { 'stroke-width': width } : {}) })
-      : svg('circle', { class: cls, r, ...(width ? { 'stroke-width': width } : {}) });
-  return svg(
-    'svg',
-    // x and y centre it when it is placed inside another drawing.
-    { class: 'mark', x: -size / 2, y: -size / 2, width: size, height: size, viewBox: `${-size / 2} ${-size / 2} ${size} ${size}`, 'aria-hidden': 'true' },
-    shape('bk'),
-    shape('h', w + 3.5),
-    shape('s', w),
-    svg('circle', { class: 'd', r: (w * 1.15).toFixed(2), 'stroke-width': 1.5 }),
-  );
+export function plotMark(kind: 'guess' | 'fix', r = 9, w = 2.5): SVGElement {
+  const size = r * 3 + 10;
+  const parts: SVGElement[] = [];
+  if (kind === 'guess') {
+    const [a, b] = [r * 0.5, r * 1.5];
+    const ticks = `M${-b} 0H${-a}M${a} 0H${b}M0 ${-b}V${-a}M0 ${a}V${b}`;
+    parts.push(
+      svg('circle', { class: 'h', r, 'stroke-width': w + 3 }),
+      svg('path', { class: 'h', d: ticks, 'stroke-width': w + 3 }),
+      svg('circle', { class: 's', r, 'stroke-width': w }),
+      svg('path', { class: 's', d: ticks, 'stroke-width': w }),
+      svg('circle', { class: 'd', r: (w * 0.8).toFixed(2), 'stroke-width': 1 }),
+    );
+  } else {
+    parts.push(
+      svg('circle', { class: 'bk', r }),
+      svg('circle', { class: 'h', r, 'stroke-width': w + 3.5 }),
+      svg('circle', { class: 's', r, 'stroke-width': w }),
+      svg('circle', { class: 'd', r: (w * 1.15).toFixed(2), 'stroke-width': 1.5 }),
+    );
+  }
+  // x and y centre it when it is placed inside another drawing.
+  return svg('svg', { class: 'mark', x: -size / 2, y: -size / 2, width: size, height: size, viewBox: `${-size / 2} ${-size / 2} ${size} ${size}`, 'aria-hidden': 'true' }, ...parts);
 }
 
 /** The rounds of a match as a chart's graduated border: played ones filled in, the one in play in the accent colour. */
