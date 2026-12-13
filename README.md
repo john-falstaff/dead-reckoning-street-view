@@ -2,7 +2,7 @@
 
 A Street View guessing game. You're dropped somewhere, you look around, and you pin where you think you are. There are five rounds of three minutes each, worth up to 5,000 points a round.
 
-- **Today's match:** the same five places for everyone that day.
+- **Today's match:** the same five places for everyone that day. The home screen leads with it: who has played, your streak of days, yesterday's top score and how long is left.
 - **Challenge:** you play first, then send the link, and others try to beat you.
 - **Places:** Anywhere, or Towns and cities for more signs and landmarks to go on.
 - **Live:** two or more players play the same places at the same time. Once one player guesses, the others have 30 seconds.

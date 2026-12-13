@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPS, bearingDeg, haversineKm, missArrow, resultMark, scoreFor } from '../src/shared/game';
+import { MAPS, bearingDeg, dayBefore, haversineKm, missArrow, resultMark, scoreFor, streakDays } from '../src/shared/game';
 
 describe('scoring', () => {
   it('measures distance on the sphere', () => {
@@ -67,5 +67,28 @@ describe('which way a guess missed', () => {
     expect(resultMark({ points: 20, timedOut: false, pin: paris, answer: london })).toBe('🔴↘');
     expect(resultMark({ points: 4800, timedOut: false, pin: london, answer: london })).toBe('🎯');
     expect(resultMark({ points: 0, timedOut: true, pin: null, answer: london })).toBe('⏱️');
+  });
+});
+
+describe('the daily streak', () => {
+  it('steps back a day across months and years', () => {
+    expect(dayBefore('2026-12-13')).toBe('2026-12-12');
+    expect(dayBefore('2026-03-01')).toBe('2026-02-28');
+    expect(dayBefore('2027-01-01')).toBe('2026-12-31');
+  });
+
+  it('counts days in a row ending today', () => {
+    expect(streakDays(['2026-12-13', '2026-12-12', '2026-12-11'], '2026-12-13')).toBe(3);
+    expect(streakDays(['2026-12-13'], '2026-12-13')).toBe(1);
+  });
+
+  it('still stands if today has not been played yet', () => {
+    expect(streakDays(['2026-12-12', '2026-12-11'], '2026-12-13')).toBe(2);
+  });
+
+  it('is broken by a missed day', () => {
+    expect(streakDays(['2026-12-13', '2026-12-11', '2026-12-10'], '2026-12-13')).toBe(1);
+    expect(streakDays(['2026-12-11', '2026-12-10'], '2026-12-13')).toBe(0);
+    expect(streakDays([], '2026-12-13')).toBe(0);
   });
 });

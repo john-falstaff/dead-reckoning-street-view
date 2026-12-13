@@ -1,4 +1,4 @@
-import { POOLS, type HistoryItem, type MatchSummary, type MeResponse, type PlayState, type PoolId } from '../shared/game';
+import { POOLS, matchName, type DailyCard, type HistoryItem, type MatchSummary, type MeResponse, type PlayState, type PoolId } from '../shared/game';
 import { api, serverNow } from './api';
 import { lastLive } from './live';
 import { renderStandings, showSummary } from './solo';
@@ -63,6 +63,7 @@ export function renderSignin(): void {
 export function renderHome(me: MeResponse, nav: Nav): void {
   show('home');
   $('#hello').textContent = `Signed in as ${me.me.name}.`;
+  clearInterval(dailyTimer);
   const params = new URLSearchParams(location.search);
   const homeMsg = $('#homeMsg');
   homeMsg.hidden = !params.get('invite');
@@ -88,10 +89,14 @@ export function renderHome(me: MeResponse, nav: Nav): void {
     $('#mapNote').textContent = usable.length ? '' : 'These places are still being loaded. Try Anywhere for now.';
   };
   fillMaps();
-  sel.onchange = () => remember('dr-map', sel.value);
+  sel.onchange = () => {
+    remember('dr-map', sel.value);
+    showOther();
+  };
   poolSel.onchange = () => {
     remember('dr-pool', poolSel.value);
     fillMaps();
+    showOther();
   };
   const choice = () => ({ map: sel.value, pool: poolSel.value });
 
@@ -105,7 +110,7 @@ export function renderHome(me: MeResponse, nav: Nav): void {
     items.push(
       h(
         'a',
-        { class: 'card resume', href: `/play/${a.playId}`, 'data-link': true },
+        { class: 'card resume', href: `/play/${a.playId}`, 'data-link': true, 'data-play': a.playId },
         h('span', {}, h('b', {}, a.kind === 'daily' ? `Daily ${a.code}` : `Challenge ${a.code}`), h('br'), h('span', { class: 'eyebrow' }, status)),
         h('span', { class: 'btn primary' }, 'Carry on'),
       ),
@@ -137,11 +142,50 @@ export function renderHome(me: MeResponse, nav: Nav): void {
       b.disabled = false;
     }
   };
+  // Today's match. Until the card has loaded, the button plays the daily for the map chosen below.
+  let card: DailyCard | null = null;
   const daily = $<HTMLButtonElement>('#dailyBtn');
   daily.onclick = busy(daily, async () => {
+    if (card?.mine?.finished && card.code) return nav(`/m/${encodeURIComponent(card.code)}`);
+    if (card?.mine) return nav(`/play/${card.mine.playId}`);
+    const r = await api<{ playId: string }>('/api/daily', card ? { map: card.map, pool: card.pool } : choice());
+    nav(`/play/${r.playId}`);
+  });
+  // The daily on another map is still there, as a quiet link under the other ways to play.
+  const other = $<HTMLButtonElement>('#otherDaily');
+  const showOther = () => {
+    const c = choice();
+    other.hidden = !card || (c.map === card.map && c.pool === card.pool);
+    other.textContent = `Today's match on ${matchName(c.map, c.pool)} instead`;
+  };
+  other.onclick = busy(other, async () => {
     const r = await api<{ playId: string }>('/api/daily', choice());
     nav(`/play/${r.playId}`);
   });
+  const loadDaily = async () => {
+    try {
+      card = await api<DailyCard>('/api/daily');
+    } catch {
+      return; // the card is a bonus: the plain button still works
+    }
+    if ($('#home').hidden) return;
+    showDaily(card);
+    showOther();
+    // A daily in progress is on the card, so it doesn't need a line of its own below.
+    resume.querySelector(`[data-play="${card.mine?.playId ?? ''}"]`)?.remove();
+    resume.hidden = !resume.children.length;
+  };
+  resetDaily();
+  showOther();
+  void loadDaily();
+  dailyTimer = window.setInterval(() => {
+    if ($('#home').hidden) return clearInterval(dailyTimer);
+    if (!card) return;
+    if (serverNow() >= card.nextAt) {
+      card = null;
+      void loadDaily(); // midnight UTC: a new match
+    } else showDailyClock(card);
+  }, 20_000);
   const liveBtn = $<HTMLButtonElement>('#liveBtn');
   liveBtn.onclick = busy(liveBtn, async () => {
     const r = await api<{ code: string }>('/api/matches', { kind: 'live', ...choice() });
@@ -175,6 +219,73 @@ export function renderHome(me: MeResponse, nav: Nav): void {
     await api('/auth/logout', {});
     location.href = '/';
   };
+}
+
+/* ---------- Today's match, on the home screen ---------- */
+
+let dailyTimer = 0;
+
+/** The card before its details arrive. */
+function resetDaily(): void {
+  $('#dyDate').textContent = "Today's match";
+  $('#dyName').textContent = "Today's match";
+  $('#dyWho').hidden = true;
+  $('#dyStats').hidden = true;
+  $('#dailyBtn').className = 'btn primary big-btn';
+  $('#dailyBtn').replaceChildren("Play today's match", h('small', {}, 'Same five places for everyone today'));
+}
+
+const dayText = (day: string): string =>
+  new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** "5h 12m", "42m", or "under a minute". */
+function span(ms: number): string {
+  const mins = Math.floor(Math.max(0, ms) / 60_000);
+  if (mins < 1) return 'under 1m';
+  return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+}
+
+function showDaily(c: DailyCard): void {
+  $('#dyDate').textContent = `Today's match · ${dayText(c.day)}`;
+  $('#dyName').textContent = c.mapName;
+
+  // Who has played. You are always on the list; scores appear once you have finished.
+  const rows = c.players.map(p => {
+    const status = p.total != null ? fmt(p.total) : p.finished ? 'played' : p.me ? `round ${Math.min(c.rounds, (c.mine?.roundsDone ?? 0) + 1)} of ${c.rounds}` : 'playing';
+    return h('li', { class: (p.me ? 'me ' : '') + (p.total != null ? 'done' : '') }, h('span', {}, p.me ? 'You' : p.name), h('span', {}, status));
+  });
+  if (!c.mine) rows.push(h('li', { class: 'me' }, h('span', {}, 'You'), h('span', {}, 'not yet')));
+  const who = $('#dyWho');
+  who.replaceChildren(...rows);
+  who.hidden = false;
+
+  const btn = $('#dailyBtn');
+  if (c.mine?.finished) {
+    btn.className = 'btn big-btn';
+    btn.replaceChildren('See the results', h('small', {}, `You scored ${fmt(c.mine.total)}`));
+  } else if (c.mine) {
+    btn.className = 'btn primary big-btn';
+    btn.replaceChildren('Carry on', h('small', {}, 'The clock keeps running while you are away'));
+  } else {
+    const others = c.players.length;
+    btn.className = 'btn primary big-btn';
+    btn.replaceChildren("Play today's match", h('small', {}, others ? 'Same five places they played' : 'Nobody has played yet: be the first'));
+  }
+  showDailyClock(c);
+}
+
+/** The three figures under the button. Redrawn as the clock runs down. */
+function showDailyClock(c: DailyCard): void {
+  const done = !!c.mine?.finished;
+  const stat = (label: string, value: string, note = '') => h('div', {}, h('span', { class: 'eyebrow' }, label), h('b', {}, value), note ? h('small', {}, note) : null);
+  const y = c.yesterday;
+  const stats = $('#dyStats');
+  stats.replaceChildren(
+    stat('Streak', `${c.streak} ${c.streak === 1 ? 'day' : 'days'}`, done ? '' : c.streak ? 'Play today to keep it' : 'Play today to start one'),
+    stat('Yesterday', y ? fmt(y.total) : '–', !y ? 'Nobody played' : y.names.length > 1 ? `${y.names.join(' and ')} tied` : y.me ? 'You came top' : `${y.names[0]} came top`),
+    stat(done ? 'Next match in' : 'Ends in', span(c.nextAt - serverNow())),
+  );
+  stats.hidden = false;
 }
 
 export async function renderMatch(code: string, nav: Nav, meId: string): Promise<void> {

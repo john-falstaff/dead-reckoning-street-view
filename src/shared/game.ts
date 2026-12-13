@@ -104,6 +104,24 @@ export function resultMark(r: { points: number; timedOut: boolean; pin: LatLng |
 
 export const todayUtc = (now = Date.now()): string => new Date(now).toISOString().slice(0, 10);
 
+/** The day before a `YYYY-MM-DD` day. */
+export const dayBefore = (day: string): string => new Date(Date.parse(day + 'T00:00:00Z') - 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * How many days in a row a player has finished a daily match, given the days they did.
+ * Today counts if it is there; if it isn't yet, the run up to yesterday still stands.
+ */
+export function streakDays(days: Iterable<string>, today: string): number {
+  const played = new Set(days);
+  let day = played.has(today) ? today : dayBefore(today);
+  let n = 0;
+  while (played.has(day)) {
+    n++;
+    day = dayBefore(day);
+  }
+  return n;
+}
+
 /* ---------- API shapes ---------- */
 
 export interface Me {
@@ -138,6 +156,29 @@ export interface MeResponse {
 }
 
 export type MatchKind = 'daily' | 'challenge' | 'live';
+
+/** Today's match, as the home screen shows it. */
+export interface DailyCard {
+  /** The UTC day, `YYYY-MM-DD`. */
+  day: string;
+  /** Which daily the card is about: the one most players have started today, or else the one played most recently. */
+  map: string;
+  pool: PoolId;
+  mapName: string;
+  /** Null until someone has started it. */
+  code: string | null;
+  rounds: number;
+  mine: { playId: string; roundsDone: number; finished: boolean; total: number } | null;
+  /** Everyone who has started it. Totals are only filled in once you have finished, so nobody sees scores early. */
+  players: { name: string; me: boolean; finished: boolean; total: number | null }[];
+  /** Days in a row you have finished a daily match. */
+  streak: number;
+  /** The top score on yesterday's match, and whose it was (more than one name if they tied). */
+  yesterday: { names: string[]; me: boolean; total: number } | null;
+  /** When tomorrow's match starts. */
+  nextAt: number;
+  serverNow: number;
+}
 
 /** What the client needs to show a round. `pano` is null for seed locations without a stored panorama: the client then looks for the nearest one to `hint`. */
 export interface RoundView {
