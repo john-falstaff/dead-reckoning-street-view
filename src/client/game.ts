@@ -3,7 +3,7 @@
 import type { LatLng, RoundView } from '../shared/game';
 import { serverNow } from './api';
 import * as M from './maps';
-import { $, clock, show } from './ui';
+import { $, clock, drawScale, show } from './ui';
 
 export interface GameHandlers {
   onPin(ll: LatLng): void;
@@ -16,6 +16,8 @@ export interface RevealPin {
   ll: LatLng | null;
   color: string;
   label?: string;
+  /** Written along the line from this guess to the real place: the distance. */
+  leg?: string;
 }
 
 type Mode = 'idle' | 'play' | 'locked' | 'reveal';
@@ -113,9 +115,12 @@ export function toast(text: string, ms = 3000): void {
   toastTimer = window.setTimeout(() => (t.hidden = true), ms);
 }
 
-export function setHud(round: string, score: string): void {
+/** `done` rounds are finished out of `total`; `playing` means the next one is under way. */
+export function setHud(round: string, score: string, total: number, done: number, playing: boolean): void {
   $('#hudRound').textContent = round;
   $('#hudScore').textContent = score;
+  drawScale($('#hudScale'), total, done, playing);
+  drawScale($('#rsScale'), total, done, playing);
 }
 
 export function setChips(chips: { name: string; color: string; locked: boolean; away: boolean }[] | null): void {
@@ -172,7 +177,7 @@ export function setDeadline(at: number | null): void {
 
 function drawPin(): void {
   M.clearMap();
-  if (pin) M.addPin(pin, M.COLORS.me);
+  if (pin) M.addMark(pin, 'dr', M.COLORS.me);
 }
 
 export const currentPin = (): LatLng | null => pin;
@@ -246,11 +251,11 @@ export function showReveal(r: Reveal): void {
   const pts: LatLng[] = [r.answer];
   for (const p of r.pins) {
     if (!p.ll) continue;
-    M.addLine(p.ll, r.answer);
-    M.addPin(p.ll, p.color, p.label);
+    M.addLine(p.ll, r.answer, p.leg);
+    M.addMark(p.ll, 'dr', p.color, p.label);
     pts.push(p.ll);
   }
-  M.addPin(r.answer, M.COLORS.answer);
+  M.addMark(r.answer, 'fix', M.COLORS.answer);
   M.fitTo(pts);
 }
 

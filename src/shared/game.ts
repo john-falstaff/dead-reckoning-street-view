@@ -58,6 +58,19 @@ export function haversineKm(a: LatLng, b: LatLng): number {
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(x)));
 }
 
+/** Compass bearing from `a` to `b` in degrees: 0 is north, 90 is east. */
+export function bearingDeg(a: LatLng, b: LatLng): number {
+  const dLo = rad(b[1] - a[1]);
+  const y = Math.sin(dLo) * Math.cos(rad(b[0]));
+  const x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(dLo);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+
+/** Which way a guess missed: an arrow pointing from the real place towards the guess, so ↗ means the guess was to the north-east. */
+export const missArrow = (answer: LatLng, guess: LatLng): string => ARROWS[Math.round(bearingDeg(answer, guess) / 45) % 8];
+
 export const MAX_POINTS = 5000;
 /** A guess this close always gets full marks, whatever the map. */
 export const FULL_MARKS_KM = 0.025;
@@ -76,6 +89,17 @@ export function scoreFor(km: number, scaleKm: number, scoring: number = SCORING)
     return km <= full ? MAX_POINTS : Math.round(MAX_POINTS * Math.exp(-(km - full) / scaleKm));
   }
   return km <= FULL_MARKS_KM ? MAX_POINTS : Math.round(MAX_POINTS * Math.exp(-km / scaleKm));
+}
+
+/**
+ * One round in a shared result: a square for the points and an arrow for which way the guess missed.
+ * A near-exact guess is just 🎯, and a round with no guess is ⏱️.
+ */
+export function resultMark(r: { points: number; timedOut: boolean; pin: LatLng | null; answer: LatLng }): string {
+  if (!r.pin) return r.timedOut ? '⏱️' : '🔴';
+  if (r.points >= 4500) return '🎯';
+  const square = r.points >= 3000 ? '🟢' : r.points >= 1500 ? '🟡' : r.points >= 500 ? '🟠' : '🔴';
+  return square + missArrow(r.answer, r.pin);
 }
 
 export const todayUtc = (now = Date.now()): string => new Date(now).toISOString().slice(0, 10);
