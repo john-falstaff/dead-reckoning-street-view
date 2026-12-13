@@ -12,6 +12,7 @@ const init: LiveInit = {
   map: 'world',
   mapName: 'World',
   scaleKm: 1500,
+  scoring: 2,
   roundSeconds: 180,
   places,
   host: { id: 'a', name: 'Alice', picture: null },
@@ -84,8 +85,18 @@ describe('rounds', () => {
     const ea = s.history[0].entries.find(e => e.playerId === 'a')!;
     const eb = s.history[0].entries.find(e => e.playerId === 'b')!;
     expect(ea).toMatchObject({ pin: null, points: 0, timedOut: true });
-    expect(eb.points).toBe(5000);
+    expect(eb.points).toBe(4963); // about 11 km out
+    expect(eb.km).toBeCloseTo(11.206, 2);
     expect(eb.timedOut).toBe(true);
+  });
+
+  it('a match that was running before scoring rules were recorded keeps the old rules', () => {
+    const t0 = 1_000_000;
+    const s = started(t0);
+    delete s.scoring;
+    lockGuess(s, 'a', 1, [51.4, -0.1], t0 + 5_000);
+    lockGuess(s, 'b', 1, [40, -3], t0 + 6_000);
+    expect(s.history[0].entries[0].points).toBe(5000);
   });
 
   it('ignores guesses for the wrong round or after locking', () => {

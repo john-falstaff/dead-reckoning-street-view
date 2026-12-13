@@ -11,6 +11,7 @@ import {
   ROUND_SECONDS,
   haversineKm,
   mapById,
+  SCORING,
   scoreFor,
   todayUtc,
   type ActivePlay,
@@ -142,6 +143,7 @@ export interface MatchRow {
   pool: PoolId;
   rounds: number;
   round_seconds: number;
+  scoring: number;
   created_by: string | null;
   created_at: number;
 }
@@ -175,13 +177,14 @@ export async function createMatch(
       pool,
       rounds: ROUNDS,
       round_seconds: ROUND_SECONDS,
+      scoring: SCORING,
       created_by: createdBy,
       created_at: Date.now(),
     };
     try {
       await env.DB.batch([
         env.DB.prepare(
-          'INSERT INTO matches (id, code, kind, map, pool, rounds, round_seconds, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO matches (id, code, kind, map, pool, rounds, round_seconds, scoring, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         ).bind(
           row.id,
           row.code,
@@ -190,6 +193,7 @@ export async function createMatch(
           row.pool,
           row.rounds,
           row.round_seconds,
+          row.scoring,
           row.created_by,
           row.created_at,
         ),
@@ -262,6 +266,7 @@ interface PlayRow {
   pool: PoolId;
   rounds: number;
   round_seconds: number;
+  scoring: number;
 }
 
 interface PlayRoundRow {
@@ -283,7 +288,7 @@ interface PlayRoundRow {
 
 async function playRow(env: Env, playId: string, player: Player): Promise<PlayRow> {
   const row = await env.DB.prepare(
-    `SELECT pl.id, pl.match_id, pl.player_id, pl.finished_at, pl.total, m.code, m.kind, m.map, m.pool, m.rounds, m.round_seconds
+    `SELECT pl.id, pl.match_id, pl.player_id, pl.finished_at, pl.total, m.code, m.kind, m.map, m.pool, m.rounds, m.round_seconds, m.scoring
        FROM plays pl JOIN matches m ON m.id = pl.match_id
       WHERE pl.id = ? AND pl.player_id = ?`,
   )
@@ -310,7 +315,7 @@ const scaleFor = (mapId: string): number => (mapById(mapId) ?? MAPS[0]).scaleKm;
 /** Locks a round: with the given pin, or the last pin placed, or none. Only touches rounds that are still open. */
 async function lockRound(env: Env, play: PlayRow, r: PlayRoundRow, pin: LatLng | null, timedOut: boolean, now: number): Promise<boolean> {
   const km = pin ? haversineKm(pin, [r.lat, r.lng]) : null;
-  const points = km == null ? 0 : scoreFor(km, scaleFor(play.map));
+  const points = km == null ? 0 : scoreFor(km, scaleFor(play.map), play.scoring);
   const res = await env.DB.prepare(
     `UPDATE play_rounds SET pin_lat = ?, pin_lng = ?, locked_at = ?, timed_out = ?, km = ?, points = ?
       WHERE play_id = ? AND round = ? AND locked_at IS NULL`,

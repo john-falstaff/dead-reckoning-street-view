@@ -146,7 +146,7 @@ function latLng(body: { lat: unknown; lng: unknown }): LatLng {
   return [body.lat as number, normLng(body.lng as number)];
 }
 
-async function liveInit(env: Env, match: { id: string; code: string; map: string; pool: string; round_seconds: number }, host: { id: string; name: string; picture: string | null }) {
+async function liveInit(env: Env, match: { id: string; code: string; map: string; pool: string; round_seconds: number; scoring: number }, host: { id: string; name: string; picture: string | null }) {
   const map = mapById(match.map) ?? MAPS[0];
   return {
     matchId: match.id,
@@ -154,6 +154,7 @@ async function liveInit(env: Env, match: { id: string; code: string; map: string
     map: map.id,
     mapName: matchName(map.id, match.pool),
     scaleKm: map.scaleKm,
+    scoring: match.scoring,
     roundSeconds: match.round_seconds,
     places: (await matchRounds(env, match.id)).map(r => ({ pano: r.pano, lat: r.lat, lng: r.lng, heading: r.heading, place: r.place })),
     host,

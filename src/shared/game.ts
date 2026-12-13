@@ -16,7 +16,7 @@ export interface MapDef {
   continents: string[];
   /** ISO 3166-1 alpha-2 codes included; empty means all in the continents. */
   countries: string[];
-  /** Distance scale for scoring: points fall to about 37% of the maximum at this distance. */
+  /** Distance scale for scoring: points fall to about 37% of the maximum at this distance. About a tenth of the distance across the map. */
   scaleKm: number;
 }
 
@@ -58,11 +58,24 @@ export function haversineKm(a: LatLng, b: LatLng): number {
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(x)));
 }
 
-/** Up to 5,000 points. Full marks inside scale/60 (25 km on the world map), then exponential decay. */
-export function scoreFor(km: number, scaleKm: number): number {
-  const full = scaleKm / 60;
-  if (km <= full) return 5000;
-  return Math.round(5000 * Math.exp(-(km - full) / scaleKm));
+export const MAX_POINTS = 5000;
+/** A guess this close always gets full marks, whatever the map. */
+export const FULL_MARKS_KM = 0.025;
+/** The scoring rules new matches use. A match keeps the rules it was created with (`matches.scoring`), so everyone who plays it is scored the same way. */
+export const SCORING = 2;
+
+/**
+ * Up to 5,000 points, falling away exponentially with distance.
+ * Rules 2: 5000 × e^(−km/scale), rounded, so every bit of distance costs points. Only a guess within 25 m,
+ * or close enough to round up to 5,000 (150 m on the world map), gets full marks.
+ * Rules 1 (matches made before December 2026): full marks anywhere inside scale/60 (25 km on the world map), then the same decay.
+ */
+export function scoreFor(km: number, scaleKm: number, scoring: number = SCORING): number {
+  if (scoring === 1) {
+    const full = scaleKm / 60;
+    return km <= full ? MAX_POINTS : Math.round(MAX_POINTS * Math.exp(-(km - full) / scaleKm));
+  }
+  return km <= FULL_MARKS_KM ? MAX_POINTS : Math.round(MAX_POINTS * Math.exp(-km / scaleKm));
 }
 
 export const todayUtc = (now = Date.now()): string => new Date(now).toISOString().slice(0, 10);

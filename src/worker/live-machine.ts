@@ -29,6 +29,7 @@ export interface LiveInit {
   map: string;
   mapName: string;
   scaleKm: number;
+  scoring: number;
   roundSeconds: number;
   places: LivePlace[];
   host: { id: string; name: string; picture: string | null };
@@ -45,6 +46,8 @@ export interface Live {
   map: string;
   mapName: string;
   scaleKm: number;
+  /** Missing on a match that was already running when scoring rules were first recorded: that means rules 1. */
+  scoring?: number;
   roundSeconds: number;
   places: LivePlace[];
   hostId: string;
@@ -73,6 +76,7 @@ export function createLive(init: LiveInit): Live {
     map: init.map,
     mapName: init.mapName,
     scaleKm: init.scaleKm,
+    scoring: init.scoring,
     roundSeconds: init.roundSeconds,
     places: init.places,
     hostId: init.host.id,
@@ -154,9 +158,9 @@ function reveal(s: Live, now: number): void {
   const entries: LiveRevealEntry[] = s.players.map(p => {
     const g = s.guesses[p.id] ?? { pin: null, lockedAt: null };
     const km = g.pin ? haversineKm(g.pin, answer) : null;
-    const points = km == null ? 0 : scoreFor(km, s.scaleKm);
+    const points = km == null ? 0 : scoreFor(km, s.scaleKm, s.scoring ?? 1);
     p.total += points;
-    return { playerId: p.id, pin: g.pin, km: km == null ? null : Math.round(km * 10) / 10, points, timedOut: g.lockedAt == null };
+    return { playerId: p.id, pin: g.pin, km: km == null ? null : Math.round(km * 1000) / 1000, points, timedOut: g.lockedAt == null };
   });
   s.history.push({ round: s.round, place: place.place, answer, startedAt: s.roundStartedAt, deadline: s.deadline, entries });
   s.phase = 'reveal';
