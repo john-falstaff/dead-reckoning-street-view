@@ -1,6 +1,6 @@
 import type { Env } from './env';
 import { createInvite, currentPlayer, devLogin, finishLogin, logout, openInvite, requirePlayer, startLogin } from './auth';
-import { HttpError, assertSameOrigin, isFiniteLatLng, json, normLng, readJson } from './http';
+import { HttpError, assertSameOrigin, canonicalRedirect, isFiniteLatLng, json, normLng, readJson } from './http';
 import {
   activePlays,
   createMatch,
@@ -26,6 +26,8 @@ export { LiveMatch } from './live';
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const moved = canonicalRedirect(url, request.method, env.CANONICAL_HOST);
+    if (moved) return moved;
     try {
       return await route(request, url, env, ctx);
     } catch (e) {

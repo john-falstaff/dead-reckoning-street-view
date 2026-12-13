@@ -7,7 +7,7 @@ A Street View guessing game. You're dropped somewhere, you look around, and you 
 - **Places:** Anywhere, or Towns and cities for more signs and landmarks to go on.
 - **Live:** two or more players play the same places at the same time. Once one player guesses, the others have 30 seconds.
 
-Live at https://dead-reckoning.jnelsey.workers.dev. Sign-in is with Google. The admin can create invite links that each work once.
+Live at https://deadreckoning.earth. Sign-in is with Google. The admin can create invite links that each work once.
 
 Working on the code? Start with [AGENTS.md](AGENTS.md): the workflow, CI, secrets and known pitfalls.
 

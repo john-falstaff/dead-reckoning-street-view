@@ -5,6 +5,8 @@ export interface Env {
   LIVE: DurableObjectNamespace<LiveMatch>;
   ASSETS: Fetcher;
   GOOGLE_CLIENT_ID: string;
+  /** The main address. Requests for any other address are forwarded to it (except on localhost). */
+  CANONICAL_HOST?: string;
   GOOGLE_CLIENT_SECRET?: string;
   /** Browser key for the Maps JavaScript API, restricted to this site's address. */
   MAPS_BROWSER_KEY?: string;
