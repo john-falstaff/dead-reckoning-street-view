@@ -9,6 +9,8 @@ A Street View guessing game. You're dropped somewhere, you look around, and you 
 
 Live at https://dead-reckoning.jnelsey.workers.dev. Sign-in is with Google. The admin can create invite links that each work once.
 
+Working on the code? Start with [AGENTS.md](AGENTS.md): the workflow, CI, secrets and known pitfalls.
+
 ## How it fits together
 
 | Part | What it is |
